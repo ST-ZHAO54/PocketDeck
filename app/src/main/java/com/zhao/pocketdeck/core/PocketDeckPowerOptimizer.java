@@ -86,12 +86,9 @@ public final class PocketDeckPowerOptimizer {
     public static void applyWineYieldDefault(EnvVars envVars, String wineId, String executable, boolean strictEco) {
         if (envVars.has("WINE_FAST_YIELD")) return;
 
-        // Proton 11's fast NtYieldExecution sleeps and reports success even without a context switch.
-        boolean pesReplay = "PES2017.exe".equalsIgnoreCase(executable)
-                && wineId.startsWith("proton-11.")
-                && "1".equals(envVars.get("WINENTSYNC"))
-                && !"1".equals(envVars.get("PROTON_NO_NTSYNC"));
-        envVars.put("WINE_FAST_YIELD", strictEco || pesReplay ? "0" : "1");
+        // Proton 11's fast NtYieldExecution uses usleep(0) regardless of the sync backend.
+        boolean standardYield = "PES2017.exe".equalsIgnoreCase(executable) && wineId.startsWith("proton-11.");
+        envVars.put("WINE_FAST_YIELD", strictEco || standardYield ? "0" : "1");
     }
 
     public static boolean isNtSyncDevicePresent() {

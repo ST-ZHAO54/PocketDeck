@@ -14,11 +14,21 @@ public class WineYieldTest {
         assertEquals("1", env.get("WINENTSYNC"));
     }
 
+    @Test public void standardYieldIsIndependentOfFsyncFallback() {
+        for (String mode : new String[] {"auto", "fsync", "esync", "ntsync"}) {
+            EnvVars env = new EnvVars("WINEESYNC=1");
+            PocketDeckPowerOptimizer.configureWineSync(env, mode, true);
+            String syncSettings = env.toString();
+            PocketDeckPowerOptimizer.applyWineYieldDefault(env, PROTON, "PES2017.exe", false);
+            assertEquals("0", env.get("WINE_FAST_YIELD"));
+            env.remove("WINE_FAST_YIELD");
+            assertEquals(syncSettings, env.toString());
+        }
+    }
+
     @Test public void existingSettingsAndOtherLaunchesKeepTheirDefaults() {
         assertYield("1", "WINENTSYNC=1 WINE_FAST_YIELD=1", PROTON, "PES2017.exe", false);
-        assertYield("1", "WINENTSYNC=1 PROTON_NO_NTSYNC=1", PROTON, "PES2017.exe", false);
-        assertYield("1", "WINENTSYNC=0 WINEFSYNC=1", PROTON, "PES2017.exe", false);
-        assertYield("1", "WINENTSYNC=0 WINEESYNC=1", PROTON, "PES2017.exe", false);
+        assertYield("1", "WINEFSYNC=1 WINE_FAST_YIELD=1", PROTON, "PES2017.exe", false);
         assertYield("1", "WINENTSYNC=1", PROTON, "other.exe", false);
         assertYield("1", "WINENTSYNC=1", "proton-10-arm64ec", "PES2017.exe", false);
         assertYield("0", "WINENTSYNC=0", PROTON, "other.exe", true);
