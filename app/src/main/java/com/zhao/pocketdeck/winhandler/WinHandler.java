@@ -324,8 +324,7 @@ public class WinHandler {
                 // A pad appeared (or reconnected): cancel a pending release so a fast reconnect keeps
                 // its slot, then seat it right away so the game sees it before the first input event.
                 cancelPendingDeviceRelease(deviceId);
-                if (!handleOnScreenModeForNewPad(deviceId))
-                    assignConnectedDeviceIfPossible(deviceId, "hotplug");
+                assignConnectedDeviceIfPossible(deviceId, "hotplug");
             }
 
             @Override
@@ -1927,7 +1926,7 @@ public class WinHandler {
     }
 
     /**
-     * On-screen priority for a pad that just connected (onInputDeviceAdded), per the per-container
+     * On-screen priority on first assignment (add, change or first input), per the per-container
      * On-screen mode. KEEP is a no-op (returns false → the pad auto-assigns normally). YIELD, when OSC
      * currently holds Player 1, bumps OSC up to the next free slot so the incoming pad takes Player 1
      * via the normal FCFS assign (returns false so that assign still runs). SHARE co-occupies OSC's slot
@@ -1953,7 +1952,7 @@ public class WinHandler {
             return false;
         // OSC must currently hold Player 1 (slot 0) for either mode to have anything to do.
         Integer oscSlot = deviceToSlot.get(OSC_DEVICE_ID);
-        if (oscSlot == null || oscSlot != 0)
+        if (oscSlot == null || oscSlot != 0 || slotShared[0])
             return false;
         // Respect an explicit OSC pin — never move a user-pinned on-screen pad.
         if (manualSlotOverrides.get(OSC_DESCRIPTOR) != null)
@@ -1980,7 +1979,7 @@ public class WinHandler {
         int newOscSlot = assignSlot(OSC_DEVICE_ID);
         Log.d("WinHandler", "On-screen YIELD: OSC moved to slot " + newOscSlot
                 + "; incoming pad " + deviceId + " will take Player 1");
-        return false; // let assignConnectedDeviceIfPossible seat the pad on the now-free slot 0
+        return false; // assignFreeSlot now gives the incoming pad Player 1
     }
 
     /**
@@ -2061,6 +2060,8 @@ public class WinHandler {
             }
         }
 
+        if (handleOnScreenModeForNewPad(deviceId))
+            return deviceToSlot.get(deviceId);
         return assignFreeSlot(deviceId, descriptor);
     }
 
@@ -2318,6 +2319,8 @@ public class WinHandler {
             Log.w("WinHandler", "Skipping pre-assignment: fake input path is not set yet.");
             return 0;
         }
+        // XInput checks FLAG_CONNECTED at boot. Open a neutral P1 without reserving its slot.
+        ensureWriterForSlot(0);
         int assignedCount = 0;
         // Steam Controllers read through SDL have no InputDevice for the scan to find; append them so
         // their pins/ignores go through the same two passes (only non-empty mid-session, e.g. Reset).

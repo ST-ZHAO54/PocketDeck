@@ -851,9 +851,9 @@ fun HandheldGameDetailSheet(
                                 ) {
                                     listOf(
                                         "auto" to "自动协商",
-                                        "ntsync" to "ntsync",
                                         "fsync" to "fsync",
-                                        "esync" to "esync"
+                                        "esync" to "esync",
+                                        "ntsync" to "ntsync"
                                     ).forEach { (id, label) ->
                                         val selected = wineSyncMode == id
                                         Box(
@@ -877,10 +877,7 @@ fun HandheldGameDetailSheet(
                                     }
                                 }
                                 Text(
-                                    text = if (ntSyncReady)
-                                        "已检测到 /dev/ntsync 可读写：自动启用 WINENTSYNC=1 与 PROTON_USE_NTSYNC=1，并关闭 WINE_FAST_YIELD 降功耗。"
-                                    else
-                                        "选择「自动协商」会按 ntsync → fsync → esync 顺序匹配当前内核最优同步机制。",
+                                    text = "自动模式优先使用 FSYNC，不支持时尝试 ESYNC。NTSYNC 需手动开启。重启游戏后生效。",
                                     color = Color.White.copy(alpha = 0.62f),
                                     style = MaterialTheme.typography.labelSmall
                                 )

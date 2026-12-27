@@ -20,7 +20,7 @@ import java.util.Locale;
 
 /**
  * Low-level power efficiency helper for PocketDeck:
- * 1) 3-tier Wine sync negotiation: ntsync -> fsync (futex_waitv / kernel >= 5.16) -> esync
+ * 1) Prefer fsync with esync fallback. NTSYNC is opt-in.
  * 2) Display refresh-rate matching to target FPS (avoiding 120Hz idle spin at 30/45/60 FPS)
  * 3) Eco-mode Prime-core masking & Android Sustained Performance Mode
  */
@@ -38,13 +38,6 @@ public final class PocketDeckPowerOptimizer {
         return fpsLimit > 30 && fpsLimit <= 45 && thermalScaling;
     }
 
-    /**
-     * Negotiates the most efficient Wine synchronization backend available on the current kernel:
-     *   1. /dev/ntsync accessible -> WINENTSYNC=1, PROTON_USE_NTSYNC=1
-     *   2. Linux kernel >= 5.16 (futex_waitv support) -> WINEFSYNC=1
-     *   3. Fallback -> WINEESYNC=1
-     * Respects explicit per-game preferredMode ("auto", "ntsync", "fsync", "esync") and env overrides.
-     */
     public static String applyWineSyncNegotiation(EnvVars envVars) {
         return applyWineSyncNegotiation(envVars, "auto");
     }
@@ -52,64 +45,29 @@ public final class PocketDeckPowerOptimizer {
     public static String applyWineSyncNegotiation(EnvVars envVars, String preferredMode) {
         if (envVars == null) return "esync";
         String mode = preferredMode != null ? preferredMode.trim().toLowerCase(Locale.ROOT) : "auto";
-
-        if ("ntsync".equals(mode)) {
-            enableNtSync(envVars);
-            Log.i(TAG, "Wine sync forced by game setting: ntsync");
-            return "ntsync-user";
-        }
-        if ("fsync".equals(mode)) {
-            envVars.put("WINENTSYNC", "0");
-            envVars.put("PROTON_USE_NTSYNC", "0");
-            envVars.put("WINEFSYNC", "1");
-            envVars.put("WINEESYNC", "0");
-            Log.i(TAG, "Wine sync forced by game setting: fsync");
-            return "fsync-user";
-        }
-        if ("esync".equals(mode)) {
-            envVars.put("WINENTSYNC", "0");
-            envVars.put("PROTON_USE_NTSYNC", "0");
-            envVars.put("WINEFSYNC", "0");
-            envVars.put("WINEESYNC", "1");
-            Log.i(TAG, "Wine sync forced by game setting: esync");
-            return "esync-user";
-        }
-
-        if ("1".equals(envVars.get("WINENTSYNC")) || "1".equals(envVars.get("PROTON_USE_NTSYNC"))) {
-            enableNtSync(envVars);
-            return "ntsync-user";
-        }
-        if ("1".equals(envVars.get("WINEFSYNC"))) {
-            envVars.put("WINENTSYNC", "0");
-            envVars.put("PROTON_USE_NTSYNC", "0");
-            envVars.put("WINEESYNC", "0");
-            return "fsync-user";
-        }
-
-        // In "auto" mode, prefer fsync (futex_waitv) on Linux >= 5.16 kernels for low power
-        // and smooth frame pacing; fall back to esync on older kernels. Keep ntsync strictly
-        // opt-in per-container or per-game because some Wine builds/kernels disagree on its ABI.
-        envVars.put("WINENTSYNC", "0");
-        envVars.put("PROTON_USE_NTSYNC", "0");
-        if (isFsyncKernelSupported()) {
-            envVars.put("WINEFSYNC", "1");
-            envVars.put("WINEESYNC", "0");
-            Log.i(TAG, "Wine sync auto default: fsync (kernel supports futex_waitv)");
-            return "fsync";
-        }
-        envVars.put("WINEFSYNC", "0");
-        if (!envVars.has("WINEESYNC")) {
-            envVars.put("WINEESYNC", "1");
-        }
-        Log.i(TAG, "Wine sync auto default: esync (fallback for older kernel)");
-        return "esync";
+        String requested = configureWineSync(envVars, mode, isFsyncKernelSupported());
+        Log.i(TAG, "Wine sync requested: " + requested);
+        return requested;
     }
 
-    private static void enableNtSync(EnvVars envVars) {
-        envVars.put("WINENTSYNC", "1");
-        envVars.put("PROTON_USE_NTSYNC", "1");
-        envVars.put("WINEFSYNC", "0");
-        envVars.put("WINEESYNC", "0");
+    static String configureWineSync(EnvVars env, String mode, boolean fsyncSupported) {
+        boolean auto = !"ntsync".equals(mode) && !"fsync".equals(mode) && !"esync".equals(mode);
+        boolean nt = "ntsync".equals(mode) || (auto && !"1".equals(env.get("PROTON_NO_NTSYNC"))
+                && ("1".equals(env.get("WINENTSYNC")) || "1".equals(env.get("PROTON_USE_NTSYNC"))));
+        boolean forceFsync = "fsync".equals(mode) || (auto && "1".equals(env.get("WINEFSYNC")));
+        boolean fsync = !nt && (forceFsync || (auto && fsyncSupported));
+
+        // Proton 11's wineserver probes /dev/ntsync unless explicitly disabled.
+        env.put("PROTON_NO_NTSYNC", nt ? "0" : "1");
+        env.put("WINENTSYNC", nt ? "1" : "0");
+        env.put("PROTON_USE_NTSYNC", nt ? "1" : "0");
+        env.put("WINEFSYNC", fsync ? "1" : "0");
+        // In auto mode leave esync available to builds without a working fsync implementation.
+        env.put("WINEESYNC", nt || forceFsync || (auto && "0".equals(env.get("WINEESYNC"))) ? "0" : "1");
+        if (nt) return "ntsync-user";
+        if (forceFsync) return "fsync-user";
+        if (!auto) return "esync-user";
+        return fsync ? "fsync" : "esync";
     }
 
     public static void applyWineYieldDefault(EnvVars envVars, String wineId, String executable, boolean strictEco) {
@@ -144,10 +102,10 @@ public final class PocketDeckPowerOptimizer {
     }
 
     public static String getSyncStatusLabel() {
-        if (isNtSyncAvailable()) return "ntsync 可用";
-        if (isNtSyncDevicePresent()) return "ntsync 无权限";
-        if (isFsyncKernelSupported()) return "fsync 可用";
-        return "esync 回退";
+        String preferred = isFsyncKernelSupported() ? "fsync 优先" : "esync 回退";
+        if (isNtSyncAvailable()) return preferred + " · ntsync 可用";
+        if (isNtSyncDevicePresent()) return preferred + " · ntsync 无权限";
+        return preferred;
     }
 
     public static boolean isFsyncKernelSupported() {

@@ -130,8 +130,8 @@ public final class PocketDeckQuickPanel {
     private final TextView[] fpsChips = new TextView[4];
     private final TextView[] modeChips = new TextView[3];
 
-    private final String[] syncIds = new String[] { "auto", "ntsync", "fsync", "esync" };
-    private final String[] syncLabels = new String[] { "自动", "ntsync", "fsync", "esync" };
+    private final String[] syncIds = new String[] { "auto", "fsync", "esync", "ntsync" };
+    private final String[] syncLabels = new String[] { "自动", "fsync", "esync", "ntsync" };
     private final TextView[] syncChips = new TextView[4];
     private TextView dynamicRefreshBadge;
     private TextView thermalToggleBadge;
@@ -472,7 +472,7 @@ public final class PocketDeckQuickPanel {
             syncRow.addView(chip, lp);
         }
         syncCard.addView(syncRow, rowParams(0, dp(6), 0, dp(4)));
-        syncCard.addView(makeText("若回放/过场出现慢动作，请先切至 esync 测试（重启生效）。", 10, COLOR_TEXT_DIM, false));
+        syncCard.addView(makeText("自动优先使用 FSYNC，回退到 ESYNC。NTSYNC 可手动开启。", 10, COLOR_TEXT_DIM, false));
         col.addView(syncCard, rowParams(0, 0, 0, dp(7)));
 
         dynamicRefreshBadge = addToggleRow(col, "动态刷新率匹配", "锁 30/45/60 FPS 时自动匹配 60/90Hz 降功耗", () -> {

@@ -1,0 +1,31 @@
+package com.zhao.pocketdeck.core;
+
+import org.junit.Test;
+
+import static org.junit.Assert.assertEquals;
+
+public class WineSyncTest {
+    @Test public void autoPrefersFsyncWithEsyncFallback() {
+        check("auto", true, "WINEESYNC=1", "fsync", "1", "1", "0");
+        check("auto", false, "", "esync", "0", "1", "0");
+        check("auto", true, "WINEESYNC=0", "fsync", "1", "0", "0");
+    }
+
+    @Test public void manualChoiceOverridesConflictingEnvironment() {
+        check("ntsync", true, "PROTON_NO_NTSYNC=1", "ntsync-user", "0", "0", "1");
+        check("fsync", true, "WINENTSYNC=1", "fsync-user", "1", "0", "0");
+        check("esync", true, "PROTON_USE_NTSYNC=1", "esync-user", "0", "1", "0");
+        check("auto", true, "WINENTSYNC=1", "ntsync-user", "0", "0", "1");
+    }
+
+    private static void check(String mode, boolean supported, String vars, String expected,
+                              String fsync, String esync, String ntsync) {
+        EnvVars env = new EnvVars(vars);
+        assertEquals(expected, PocketDeckPowerOptimizer.configureWineSync(env, mode, supported));
+        assertEquals(fsync, env.get("WINEFSYNC"));
+        assertEquals(esync, env.get("WINEESYNC"));
+        assertEquals(ntsync, env.get("WINENTSYNC"));
+        assertEquals(ntsync, env.get("PROTON_USE_NTSYNC"));
+        assertEquals("1".equals(ntsync) ? "0" : "1", env.get("PROTON_NO_NTSYNC"));
+    }
+}

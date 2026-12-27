@@ -198,7 +198,7 @@ fun HandheldCreateContainerModal(
                     audioDriver = it
                 }
                 val syncStatus = remember { com.zhao.pocketdeck.core.PocketDeckPowerOptimizer.getSyncStatusLabel() }
-                OptionChipGroup("Wine 同步后端（内核：$syncStatus）", listOf("auto", "ntsync", "fsync", "esync"), wineSyncMode, accent, creating) {
+                OptionChipGroup("Wine 同步后端（内核：$syncStatus）", listOf("auto", "fsync", "esync", "ntsync"), wineSyncMode, accent, creating) {
                     wineSyncMode = it
                 }
             }

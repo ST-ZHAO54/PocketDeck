@@ -692,7 +692,7 @@ private fun QuickControlsPanel(state: ModernSidebarController, accent: Color) {
                     .padding(3.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                listOf("auto" to "自动", "esync" to "esync", "fsync" to "fsync", "ntsync" to "ntsync").forEach { (id, label) ->
+                listOf("auto" to "自动", "fsync" to "fsync", "esync" to "esync", "ntsync" to "ntsync").forEach { (id, label) ->
                     val active = syncMode == id
                     Box(
                         modifier = Modifier.weight(1f)

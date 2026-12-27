@@ -5239,13 +5239,12 @@ public class XServerDisplayActivity extends AppCompatActivity {
     private void requestUnbufferedControllerInput() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return;
         try {
-            View decor = getWindow().getDecorView();
-            decor.requestUnbufferedDispatch(InputDevice.SOURCE_CLASS_JOYSTICK);
-            decor.requestUnbufferedDispatch(InputDevice.SOURCE_CLASS_POINTER);
-            if (xServerView != null) {
-                xServerView.requestUnbufferedDispatch(InputDevice.SOURCE_CLASS_JOYSTICK);
-                xServerView.requestUnbufferedDispatch(InputDevice.SOURCE_CLASS_POINTER);
-            }
+            // Each request replaces the view's entire mask, including on the focused input overlay.
+            int sources = InputDevice.SOURCE_CLASS_JOYSTICK | InputDevice.SOURCE_CLASS_POINTER;
+            getWindow().getDecorView().requestUnbufferedDispatch(sources);
+            if (xServerView != null) xServerView.requestUnbufferedDispatch(sources);
+            if (touchpadView != null) touchpadView.requestUnbufferedDispatch(sources);
+            if (inputControlsView != null) inputControlsView.requestUnbufferedDispatch(sources);
         } catch (Throwable t) {
             Log.w("XServerDisplayActivity", "Unbuffered controller dispatch unavailable", t);
         }
