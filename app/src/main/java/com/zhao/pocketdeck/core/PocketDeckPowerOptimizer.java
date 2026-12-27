@@ -38,19 +38,38 @@ public final class PocketDeckPowerOptimizer {
         return fpsLimit > 30 && fpsLimit <= 45 && thermalScaling;
     }
 
-    public static String applyWineSyncNegotiation(EnvVars envVars) {
-        return applyWineSyncNegotiation(envVars, "auto");
+    public static final String GAMENATIVE_ID = "proton-11.0-3-arm64ec";
+
+    public static String[] syncModes(String wineId) {
+        return GAMENATIVE_ID.equals(wineId) ? new String[]{"auto", "ntsync-userspace"}
+                : new String[]{"auto", "fsync", "esync", "ntsync"};
     }
 
-    public static String applyWineSyncNegotiation(EnvVars envVars, String preferredMode) {
+    public static String syncLabel(String mode) {
+        if ("ntsync-userspace".equals(mode)) return "用户态 NTSYNC";
+        return "auto".equals(mode) ? "自动" : mode.toUpperCase(Locale.ROOT);
+    }
+
+    public static String applyWineSyncNegotiation(EnvVars envVars) {
+        return applyWineSyncNegotiation(envVars, "auto", null);
+    }
+
+    public static String applyWineSyncNegotiation(EnvVars envVars, String preferredMode, String wineId) {
         if (envVars == null) return "esync";
         String mode = preferredMode != null ? preferredMode.trim().toLowerCase(Locale.ROOT) : "auto";
-        String requested = configureWineSync(envVars, mode, isFsyncKernelSupported());
+        String requested = configureWineSync(envVars, mode, isFsyncKernelSupported(), wineId);
         Log.i(TAG, "Wine sync requested: " + requested);
         return requested;
     }
 
-    static String configureWineSync(EnvVars env, String mode, boolean fsyncSupported) {
+    static String configureWineSync(EnvVars env, String mode, boolean fsyncSupported, String wineId) {
+        // This GameNative build has no esync and its fsync probe always returns false.
+        boolean gameNative = GAMENATIVE_ID.equals(wineId);
+        boolean userspace = gameNative && "ntsync-userspace".equals(mode);
+        if (gameNative) {
+            env.put("PROTON_NO_KERNEL_NTSYNC", userspace ? "1" : "0");
+            mode = "ntsync";
+        }
         boolean auto = !"ntsync".equals(mode) && !"fsync".equals(mode) && !"esync".equals(mode);
         boolean nt = "ntsync".equals(mode) || (auto && !"1".equals(env.get("PROTON_NO_NTSYNC"))
                 && ("1".equals(env.get("WINENTSYNC")) || "1".equals(env.get("PROTON_USE_NTSYNC"))));
@@ -66,6 +85,7 @@ public final class PocketDeckPowerOptimizer {
         // the FSYNC preset needs esync available or the game falls back to wineserver IPC.
         boolean allowEsync = !nt && (!auto || !"0".equals(env.get("WINEESYNC")));
         env.put("WINEESYNC", allowEsync ? "1" : "0");
+        if (gameNative) return userspace ? "ntsync-userspace" : "ntsync-auto";
         if (nt) return "ntsync-user";
         if (forceFsync) return "fsync-user";
         if (!auto) return "esync-user";
@@ -77,6 +97,9 @@ public final class PocketDeckPowerOptimizer {
         switch (line.trim()) {
             case "fsync: up and running.": return "FSYNC";
             case "esync: up and running.": return "ESYNC";
+            case "ntsync: PROTON_NO_KERNEL_NTSYNC set, using userspace ntsync.":
+            case "ntsync: no usable /dev/ntsync, using userspace ntsync.":
+                return "用户态 NTSYNC";
             case "ntsync: up and running.": return "NTSYNC";
             case "wineserver: using server-side synchronization.": return "Wineserver";
             default: return null;

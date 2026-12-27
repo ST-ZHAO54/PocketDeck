@@ -566,6 +566,7 @@ fun HandheldHomeScreen(
                     initialGraphicsDriver = target.graphicsDriver.ifEmpty { "wrapper" },
                     initialDxWrapper = target.dxWrapper.ifEmpty { "dxvk+vkd3d" },
                     initialAudioDriver = target.audioDriver.ifEmpty { "alsa-oboe" },
+                    existingWineVersion = target.wineVersion,
                     initialWineSyncMode = target.wineSyncMode.ifEmpty { "auto" }
                 )
             }

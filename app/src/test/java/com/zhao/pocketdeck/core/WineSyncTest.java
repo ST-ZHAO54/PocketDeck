@@ -24,6 +24,22 @@ public class WineSyncTest {
         check("auto", true, "WINEFSYNC=1 WINEESYNC=0", "fsync-user", "1", "0", "0");
     }
 
+    @Test public void gameNativeChoosesKernelFirstOrForcesUserspace() {
+        String id = PocketDeckPowerOptimizer.GAMENATIVE_ID;
+        EnvVars env = new EnvVars("PROTON_NO_NTSYNC=1 WINEESYNC=1");
+        assertEquals("ntsync-userspace", PocketDeckPowerOptimizer.configureWineSync(env, "ntsync-userspace", true, id));
+        assertEquals("1", env.get("PROTON_NO_KERNEL_NTSYNC"));
+        assertEquals("0", env.get("PROTON_NO_NTSYNC"));
+        assertEquals("0", env.get("WINEESYNC"));
+        assertEquals("0", env.get("WINEFSYNC"));
+        assertEquals("ntsync-auto", PocketDeckPowerOptimizer.configureWineSync(env, "auto", false, id));
+        assertEquals("0", env.get("PROTON_NO_KERNEL_NTSYNC"));
+        assertEquals("用户态 NTSYNC", PocketDeckPowerOptimizer.reportedWineSync(
+                "ntsync: PROTON_NO_KERNEL_NTSYNC set, using userspace ntsync."));
+        assertEquals("用户态 NTSYNC", PocketDeckPowerOptimizer.reportedWineSync(
+                "ntsync: no usable /dev/ntsync, using userspace ntsync."));
+    }
+
     @Test public void onlyAcceptsBackendStartupMessages() {
         assertEquals("FSYNC", PocketDeckPowerOptimizer.reportedWineSync("fsync: up and running."));
         assertEquals("ESYNC", PocketDeckPowerOptimizer.reportedWineSync("esync: up and running."));
@@ -37,7 +53,7 @@ public class WineSyncTest {
     private static void check(String mode, boolean supported, String vars, String expected,
                               String fsync, String esync, String ntsync) {
         EnvVars env = new EnvVars(vars);
-        assertEquals(expected, PocketDeckPowerOptimizer.configureWineSync(env, mode, supported));
+        assertEquals(expected, PocketDeckPowerOptimizer.configureWineSync(env, mode, supported, "proton-11.0-7-arm64ec"));
         assertEquals(fsync, env.get("WINEFSYNC"));
         assertEquals(esync, env.get("WINEESYNC"));
         assertEquals(ntsync, env.get("WINENTSYNC"));

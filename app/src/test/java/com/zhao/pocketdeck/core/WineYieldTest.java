@@ -17,7 +17,7 @@ public class WineYieldTest {
     @Test public void standardYieldIsIndependentOfFsyncFallback() {
         for (String mode : new String[] {"auto", "fsync", "esync", "ntsync"}) {
             EnvVars env = new EnvVars("WINEESYNC=1");
-            PocketDeckPowerOptimizer.configureWineSync(env, mode, true);
+            PocketDeckPowerOptimizer.configureWineSync(env, mode, true, PROTON);
             String syncSettings = env.toString();
             PocketDeckPowerOptimizer.applyWineYieldDefault(env, PROTON, "PES2017.exe", false);
             assertEquals("0", env.get("WINE_FAST_YIELD"));

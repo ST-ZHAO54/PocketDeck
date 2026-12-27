@@ -564,7 +564,7 @@ class HandheldHomeActivity : AppCompatActivity() {
                 put("box64Preset", Box64Preset.COMPATIBILITY)
                 put("fexcoreVersion", DefaultVersion.FEXCORE)
                 put("fexcorePreset", FEXCorePreset.INTERMEDIATE)
-                put("wineVersion", WineInfo.MAIN_WINE_VERSION.identifier())
+                put("wineVersion", req.wineVersion)
             }
             OpenGLDriverDefaults.initialize(this, data)
             data.put("graphicsDriver", req.graphicsDriver)

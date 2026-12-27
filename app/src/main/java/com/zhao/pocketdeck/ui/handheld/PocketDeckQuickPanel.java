@@ -1,5 +1,6 @@
 package com.zhao.pocketdeck.ui.handheld;
 
+import com.zhao.pocketdeck.core.PocketDeckPowerOptimizer;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
@@ -64,6 +65,7 @@ public final class PocketDeckQuickPanel {
 
         // Wine sync mode (per-game/container override, takes effect on next launch)
         @NonNull String getQuickSyncStatusLabel();
+        @NonNull String getQuickWineVersion();
         @NonNull String getQuickWineSyncMode();
         void onQuickSetWineSyncMode(@NonNull String mode);
 
@@ -130,9 +132,8 @@ public final class PocketDeckQuickPanel {
     private final TextView[] fpsChips = new TextView[4];
     private final TextView[] modeChips = new TextView[3];
 
-    private final String[] syncIds = new String[] { "auto", "fsync", "esync", "ntsync" };
-    private final String[] syncLabels = new String[] { "自动", "fsync", "esync", "ntsync" };
-    private final TextView[] syncChips = new TextView[4];
+    private final String[] syncIds;
+    private final TextView[] syncChips;
     private TextView dynamicRefreshBadge;
     private TextView thermalToggleBadge;
     private TextView hudToggleBadge;
@@ -156,6 +157,8 @@ public final class PocketDeckQuickPanel {
     public PocketDeckQuickPanel(@NonNull Activity activity, @NonNull Host host) {
         this.activity = activity;
         this.host = host;
+        syncIds = PocketDeckPowerOptimizer.syncModes(host.getQuickWineVersion());
+        syncChips = new TextView[syncIds.length];
     }
 
     public boolean isShowing() {
@@ -446,7 +449,7 @@ public final class PocketDeckQuickPanel {
         LinearLayout syncCard = makeGlassCard();
         LinearLayout syncTop = makeHeaderRow("Wine 同步后端");
         String statusText = host.getQuickSyncStatusLabel();
-        boolean ntOk = statusText.contains("ntsync 可用");
+        boolean ntOk = statusText.startsWith("运行中");
         TextView statusBadge = makeText(statusText, 10, ntOk ? COLOR_OK_TEXT : COLOR_ACCENT, true);
         GradientDrawable sbBg = new GradientDrawable();
         sbBg.setColor(ntOk ? COLOR_OK_BG : COLOR_CARD_BG);
@@ -458,9 +461,9 @@ public final class PocketDeckQuickPanel {
 
         LinearLayout syncRow = new LinearLayout(activity);
         syncRow.setOrientation(LinearLayout.HORIZONTAL);
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < syncIds.length; i++) {
             final String id = syncIds[i];
-            TextView chip = makeFocusableChip(syncLabels[i], false, 11);
+            TextView chip = makeFocusableChip(PocketDeckPowerOptimizer.syncLabel(id), false, 11);
             chip.setOnClickListener(v -> {
                 host.onQuickSetWineSyncMode(id);
                 refreshState();
@@ -472,7 +475,7 @@ public final class PocketDeckQuickPanel {
             syncRow.addView(chip, lp);
         }
         syncCard.addView(syncRow, rowParams(0, dp(6), 0, dp(4)));
-        syncCard.addView(makeText("自动优先使用 FSYNC，回退到 ESYNC。NTSYNC 可手动开启。", 10, COLOR_TEXT_DIM, false));
+        syncCard.addView(makeText("切换后请重启游戏。", 10, COLOR_TEXT_DIM, false));
         col.addView(syncCard, rowParams(0, 0, 0, dp(7)));
 
         dynamicRefreshBadge = addToggleRow(col, "动态刷新率匹配", "锁 30/45/60 FPS 时自动匹配 60/90Hz 降功耗", () -> {

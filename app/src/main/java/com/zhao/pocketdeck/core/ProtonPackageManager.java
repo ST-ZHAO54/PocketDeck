@@ -72,6 +72,10 @@ public abstract class ProtonPackageManager {
             new PackageInfo("proton-11.0-7-arm64ec", "Proton 11.0-7 arm64ec", "proton-wine-11.0-7-arm64ec.wcp",
                     new long[]{112607135L}, RELEASE_PNEW_BASE_URL + "proton-wine-11.0-7-arm64ec.wcp",
                     "1ef0bb9efceb2278933b3fa2bfd374999b0d9a7c74045b67b9af8a9b5260f734"),
+            new PackageInfo(PocketDeckPowerOptimizer.GAMENATIVE_ID, "GameNative Proton 11.0-3 arm64ec",
+                    "proton-wine-11.0-3-arm64ec.wcp.xz", new long[]{107045724L},
+                    "https://github.com/GameNative/proton-wine/releases/download/proton-11.0-3-20261226/proton-wine-11.0-3-arm64ec.wcp.xz",
+                    "02ddcd6a9690918b92c95a0c8d7688272bd50707253de74049fce6979810b96f"),
             new PackageInfo("proton-10-arm64ec", "Proton 10 arm64ec (Legacy)", "proton-10-arm64ec.tar.zst",
                     new long[]{52428800L, 52428800L, 52428800L, 52428800L, 7195940L})
     );

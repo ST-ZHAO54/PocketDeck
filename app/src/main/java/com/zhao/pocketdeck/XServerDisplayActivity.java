@@ -1284,6 +1284,11 @@ public class XServerDisplayActivity extends AppCompatActivity {
                         }
 
                         @Override
+                        public String getQuickWineVersion() {
+                            return container.getWineVersion();
+                        }
+
+                        @Override
                         public String getQuickWineSyncMode() {
                             String raw = shortcut != null
                                     ? shortcut.getExtra("wineSyncMode", container != null ? container.getExtra("wineSyncMode", "auto") : "auto")
@@ -1435,7 +1440,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
                         @Override
                         public String getQuickSyncStatusLabel() {
-                            return com.zhao.pocketdeck.core.PocketDeckPowerOptimizer.getSyncStatusLabel();
+                            return getSidebarWineSyncStatus();
                         }
 
                         @Override
@@ -2905,7 +2910,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
             }
 
             launchSyncMode = getSidebarWineSyncMode();
-            com.zhao.pocketdeck.core.PocketDeckPowerOptimizer.applyWineSyncNegotiation(envVars, launchSyncMode);
+            com.zhao.pocketdeck.core.PocketDeckPowerOptimizer.applyWineSyncNegotiation(envVars, launchSyncMode, container.getWineVersion());
 
             int activeFpsLimit = 0;
             boolean activeThermal = false;
@@ -3675,6 +3680,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
         if (!launchSyncMode.equals(getSidebarWineSyncMode())) return "重启后生效";
         String backend = guestProgramLauncherComponent.getReportedSync();
         if (backend == null) return "后端未确认";
+        if ("NTSYNC".equals(backend) && com.zhao.pocketdeck.core.PocketDeckPowerOptimizer.GAMENATIVE_ID.equals(container.getWineVersion()))
+            return "运行中 · 内核 NTSYNC";
         return "fsync".equals(launchSyncMode) && "ESYNC".equals(backend)
                 ? "已回退 ESYNC" : "运行中 · " + backend;
     }

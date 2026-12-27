@@ -1,5 +1,6 @@
 package com.zhao.pocketdeck.ui.handheld
 
+import com.zhao.pocketdeck.core.PocketDeckPowerOptimizer
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -150,7 +151,7 @@ fun HandheldGameDetailSheet(
         mutableIntStateOf((shortcut?.getExtra("frameGenMultiplier", "2")?.toIntOrNull() ?: 2).coerceIn(2, 4))
     }
     var wineSyncMode by remember(game.shortcutPath) {
-        mutableStateOf(shortcut?.getExtra("wineSyncMode", "auto") ?: "auto")
+        mutableStateOf(shortcut?.getExtra("wineSyncMode", shortcut.container?.getExtra("wineSyncMode", "auto") ?: "auto") ?: "auto")
     }
 
     // Save history & location state
@@ -815,7 +816,8 @@ fun HandheldGameDetailSheet(
                                     .padding(14.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                val syncStatus = remember { com.zhao.pocketdeck.core.PocketDeckPowerOptimizer.getSyncStatusLabel() }
+                                val gameNative = game.wineVersion == PocketDeckPowerOptimizer.GAMENATIVE_ID
+                                val syncStatus = if (gameNative) "GameNative" else remember { PocketDeckPowerOptimizer.getSyncStatusLabel() }
                                 val ntSyncReady = remember { com.zhao.pocketdeck.core.PocketDeckPowerOptimizer.isNtSyncAvailable() }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -849,12 +851,8 @@ fun HandheldGameDetailSheet(
                                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    listOf(
-                                        "auto" to "自动协商",
-                                        "fsync" to "fsync",
-                                        "esync" to "esync",
-                                        "ntsync" to "ntsync"
-                                    ).forEach { (id, label) ->
+                                    PocketDeckPowerOptimizer.syncModes(game.wineVersion).forEach { id ->
+                                        val label = PocketDeckPowerOptimizer.syncLabel(id)
                                         val selected = wineSyncMode == id
                                         Box(
                                             modifier = (if (selected) Modifier.accentGlassSurface(accent, HandheldGlass.PillShape)
@@ -877,7 +875,7 @@ fun HandheldGameDetailSheet(
                                     }
                                 }
                                 Text(
-                                    text = "自动模式优先使用 FSYNC，不支持时尝试 ESYNC。NTSYNC 需手动开启。重启游戏后生效。",
+                                    text = if (gameNative) "自动优先使用内核 NTSYNC，不可用时使用用户态。重启游戏后生效。" else "自动模式优先使用 FSYNC，不支持时尝试 ESYNC。NTSYNC 需手动开启。重启游戏后生效。",
                                     color = Color.White.copy(alpha = 0.62f),
                                     style = MaterialTheme.typography.labelSmall
                                 )

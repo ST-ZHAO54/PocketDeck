@@ -54,6 +54,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.zhao.pocketdeck.container.ContainerManager
+import com.zhao.pocketdeck.core.PocketDeckPowerOptimizer
+import com.zhao.pocketdeck.core.ProtonPackageManager
 import java.io.File
 
 @Immutable
@@ -64,6 +66,7 @@ data class HandheldCreateContainerRequest(
     val graphicsDriver: String,
     val dxWrapper: String,
     val audioDriver: String,
+    val wineVersion: String,
     val wineSyncMode: String = "auto"
 )
 
@@ -86,6 +89,7 @@ fun HandheldCreateContainerModal(
     initialGraphicsDriver: String = "wrapper",
     initialDxWrapper: String = "dxvk+vkd3d",
     initialAudioDriver: String = "alsa-oboe",
+    existingWineVersion: String? = null,
     initialWineSyncMode: String = "auto"
 ) {
     var name by remember(defaultName) { mutableStateOf(defaultName) }
@@ -94,6 +98,12 @@ fun HandheldCreateContainerModal(
     var graphicsDriver by remember(initialGraphicsDriver) { mutableStateOf(initialGraphicsDriver) }
     var dxWrapper by remember(initialDxWrapper) { mutableStateOf(initialDxWrapper) }
     var audioDriver by remember(initialAudioDriver) { mutableStateOf(initialAudioDriver) }
+    val context = LocalContext.current
+    val gameNativeId = PocketDeckPowerOptimizer.GAMENATIVE_ID
+    val canChooseRuntime = existingWineVersion == null && remember(context) {
+        ProtonPackageManager.isInstalled(context, gameNativeId)
+    }
+    var wineVersion by remember(existingWineVersion) { mutableStateOf(existingWineVersion ?: ProtonPackageManager.DEFAULT_IDENTIFIER) }
     var wineSyncMode by remember(initialWineSyncMode) { mutableStateOf(initialWineSyncMode) }
 
     Box(
@@ -185,6 +195,15 @@ fun HandheldCreateContainerModal(
                 OptionChipGroup("分辨率", listOf("960x544", "1280x720", "1600x720", "1920x1080"), screenSize, accent, creating) {
                     screenSize = it
                 }
+                if (canChooseRuntime) {
+                    OptionChipGroup("运行库", listOf(ProtonPackageManager.DEFAULT_IDENTIFIER, gameNativeId),
+                        wineVersion, accent, creating, { ProtonPackageManager.getPackage(it)?.title ?: it }) {
+                        if (wineVersion != it) {
+                            wineVersion = it
+                            wineSyncMode = "auto"
+                        }
+                    }
+                }
                 OptionChipGroup("转译器", listOf("FEXCore", "Box64"), emulator, accent, creating) {
                     emulator = it
                 }
@@ -197,8 +216,9 @@ fun HandheldCreateContainerModal(
                 OptionChipGroup("音频后端", listOf("alsa-oboe", "pulseaudio"), audioDriver, accent, creating) {
                     audioDriver = it
                 }
-                val syncStatus = remember { com.zhao.pocketdeck.core.PocketDeckPowerOptimizer.getSyncStatusLabel() }
-                OptionChipGroup("Wine 同步后端（内核：$syncStatus）", listOf("auto", "fsync", "esync", "ntsync"), wineSyncMode, accent, creating) {
+                val syncTitle = if (wineVersion == gameNativeId) "NTSYNC（自动优先使用内核）" else "Wine 同步后端"
+                OptionChipGroup(syncTitle, PocketDeckPowerOptimizer.syncModes(wineVersion).toList(),
+                    wineSyncMode, accent, creating, { PocketDeckPowerOptimizer.syncLabel(it) }) {
                     wineSyncMode = it
                 }
             }
@@ -239,6 +259,7 @@ fun HandheldCreateContainerModal(
                                     graphicsDriver = graphicsDriver,
                                     dxWrapper = dxWrapper,
                                     audioDriver = audioDriver,
+                                    wineVersion = wineVersion,
                                     wineSyncMode = wineSyncMode
                                 )
                             )
@@ -346,6 +367,7 @@ private fun OptionChipGroup(
     selected: String,
     accent: Color,
     disabled: Boolean,
+    optionLabel: (String) -> String = { it },
     onSelect: (String) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -363,7 +385,7 @@ private fun OptionChipGroup(
                         .padding(horizontal = 14.dp, vertical = 7.dp)
                 ) {
                     Text(
-                        text = opt,
+                        text = optionLabel(opt),
                         color = if (isSelected) Color(0xFF0A0D14) else Color.White.copy(alpha = 0.86f),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium

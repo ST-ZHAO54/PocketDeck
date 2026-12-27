@@ -11,6 +11,7 @@ import android.widget.CompoundButton
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
+import com.zhao.pocketdeck.core.PocketDeckPowerOptimizer
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -604,9 +605,9 @@ private fun QuickControlsPanel(state: ModernSidebarController, accent: Color) {
             Text(syncStatus, fontSize = 11.sp, color = Color.LightGray)
         }
         Row(Modifier.fillMaxWidth().clip(WinZShapes.Small).border(1.dp, Hairline, WinZShapes.Small).padding(2.dp)) {
-            listOf("auto" to "自动", "fsync" to "FSYNC", "esync" to "ESYNC", "ntsync" to "NTSYNC")
-                .forEach { (id, label) ->
-                    QuickChoice(label, syncMode == id) {
+            PocketDeckPowerOptimizer.syncModes(activity.container.wineVersion)
+                .forEach { id ->
+                    QuickChoice(PocketDeckPowerOptimizer.syncLabel(id), syncMode == id) {
                         if (syncMode != id) {
                             syncMode = id
                             activity.setSidebarWineSyncMode(id)
