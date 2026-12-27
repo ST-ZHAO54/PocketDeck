@@ -2191,6 +2191,13 @@ public class WinHandler {
             cancelSlotUnplug(i);
     }
 
+    public boolean hasPhysicalPlayerOne() {
+        for (Map.Entry<Integer, Integer> entry : deviceToSlot.entrySet()) {
+            if (entry.getValue() == 0 && entry.getKey() != OSC_DEVICE_ID) return true;
+        }
+        return false;
+    }
+
     /** The slots a controller holds right now, for the launch log. Read from deviceToSlot (concurrent),
      *  so it is safe off the main thread. */
     public java.util.List<Integer> getUsedSlotsSnapshot() {

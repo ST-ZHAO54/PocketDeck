@@ -207,7 +207,7 @@ public class WinlatorHUD extends View {
 
     private final AtomicInteger frameAccum = new AtomicInteger(0);
     private long lastFpsNs = 0;
-    private float snapFps = 0;
+    private volatile float snapFps = 0;
     private String generatedFpsText = "";
     private final Paint pGenerated = new Paint(TEXT_FLAGS);
     private final Paint pMeasure = new Paint(TEXT_FLAGS);
@@ -218,13 +218,19 @@ public class WinlatorHUD extends View {
 
     private int snapGpu = -1, snapCpu = -1, snapCpuTemp = -1, snapMw = -1;
     private volatile float avgMw = -1f;
-    private int snapTmp = -1, snapPct = -1, snapRam = -1;
+    private volatile int snapTmp = -1;
+    private int snapPct = -1, snapRam = -1;
     private volatile boolean snapCharging = false;
     private double sessionFpsSum = 0.0;
     private int sessionFpsSamples = 0;
     private double sessionMwSum = 0.0;
     private int sessionMwSamples = 0;
     private int sessionPeakTempC = -1;
+
+    public float[] getCurrentSummary() {
+        if (!userEnabled || !rendererActive) return null;
+        return new float[] { snapFps, snapCharging || avgMw <= 0 ? -1f : avgMw / 1000f, snapTmp };
+    }
 
     /** Returns {avgFps, avgPowerW, peakBattTempC} accumulated during the session (-1 when unavailable). */
     public float[] getSessionSummary() {

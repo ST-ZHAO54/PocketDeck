@@ -13,9 +13,25 @@ public class WineSyncTest {
 
     @Test public void manualChoiceOverridesConflictingEnvironment() {
         check("ntsync", true, "PROTON_NO_NTSYNC=1", "ntsync-user", "0", "0", "1");
-        check("fsync", true, "WINENTSYNC=1", "fsync-user", "1", "0", "0");
+        check("fsync", true, "WINENTSYNC=1", "fsync-user", "1", "1", "0");
         check("esync", true, "PROTON_USE_NTSYNC=1", "esync-user", "0", "1", "0");
         check("auto", true, "WINENTSYNC=1", "ntsync-user", "0", "0", "1");
+    }
+
+    @Test public void fsyncPresetKeepsFallbackEvenWithLegacyFlags() {
+        check("fsync", true, "WINEESYNC=0", "fsync-user", "1", "1", "0");
+        check("fsync", false, "", "fsync-user", "1", "1", "0");
+        check("auto", true, "WINEFSYNC=1 WINEESYNC=0", "fsync-user", "1", "0", "0");
+    }
+
+    @Test public void onlyAcceptsBackendStartupMessages() {
+        assertEquals("FSYNC", PocketDeckPowerOptimizer.reportedWineSync("fsync: up and running."));
+        assertEquals("ESYNC", PocketDeckPowerOptimizer.reportedWineSync("esync: up and running."));
+        assertEquals("NTSYNC", PocketDeckPowerOptimizer.reportedWineSync("ntsync: up and running."));
+        assertEquals("Wineserver", PocketDeckPowerOptimizer.reportedWineSync(
+                "wineserver: using server-side synchronization."));
+        assertEquals(null, PocketDeckPowerOptimizer.reportedWineSync("WINEFSYNC=1"));
+        assertEquals(null, PocketDeckPowerOptimizer.reportedWineSync("fsync: failed to map page"));
     }
 
     private static void check(String mode, boolean supported, String vars, String expected,

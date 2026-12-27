@@ -103,6 +103,11 @@ public abstract class ProcessHelper {
     }
 
     public static int exec(String command, String[] envp, File workingDir, Callback<Integer> terminationCallback) {
+        return exec(command, envp, workingDir, terminationCallback, null);
+    }
+
+    public static int exec(String command, String[] envp, File workingDir, Callback<Integer> terminationCallback,
+                           Callback<String> stderrLine) {
         Log.d("ProcessHelper", "cmd: " + command);
 
         int pid = -1;
@@ -127,10 +132,13 @@ public abstract class ProcessHelper {
             }
             if (!hasDebugCallbacks) {
                 File null_file = new File("/dev/null");
-                pb.redirectError(null_file);
+                if (stderrLine == null) pb.redirectError(null_file);
                 pb.redirectOutput(null_file);
             }
             java.lang.Process process = pb.start();
+
+            if (hasDebugCallbacks) createDebugThread(process.getInputStream(), null);
+            if (hasDebugCallbacks || stderrLine != null) createDebugThread(process.getErrorStream(), stderrLine);
 
             // Accessing hidden field
             Log.d("ProcessHelper", "Accessing hidden field to get PID");
@@ -139,11 +147,6 @@ public abstract class ProcessHelper {
             pid = pidField.getInt(process);
             pidField.setAccessible(false);
             Log.d("ProcessHelper", "Process started with pid: " + pid);
-
-            if (hasDebugCallbacks) {
-                createDebugThread(process.getInputStream());
-                createDebugThread(process.getErrorStream());
-            }
 
             if (terminationCallback != null) createWaitForThread(process, terminationCallback);
 
@@ -154,11 +157,12 @@ public abstract class ProcessHelper {
         return pid;
     }
 
-    private static void createDebugThread(final InputStream inputStream) {
+    private static void createDebugThread(final InputStream inputStream, Callback<String> listener) {
         Thread thread = new Thread(() -> {
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream))) {
                 String line;
                 while ((line = reader.readLine()) != null) {
+                    if (listener != null) listener.call(line);
                     if (PRINT_DEBUG) System.out.println(line);
                     synchronized (debugCallbacks) {
                         if (!debugCallbacks.isEmpty()) {

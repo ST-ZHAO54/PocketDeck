@@ -62,12 +62,25 @@ public final class PocketDeckPowerOptimizer {
         env.put("WINENTSYNC", nt ? "1" : "0");
         env.put("PROTON_USE_NTSYNC", nt ? "1" : "0");
         env.put("WINEFSYNC", fsync ? "1" : "0");
-        // In auto mode leave esync available to builds without a working fsync implementation.
-        env.put("WINEESYNC", nt || forceFsync || (auto && "0".equals(env.get("WINEESYNC"))) ? "0" : "1");
+        // Proton tries fsync first. Its 11.0-7 ARM64EC build skips fsync entirely, so even
+        // the FSYNC preset needs esync available or the game falls back to wineserver IPC.
+        boolean allowEsync = !nt && (!auto || !"0".equals(env.get("WINEESYNC")));
+        env.put("WINEESYNC", allowEsync ? "1" : "0");
         if (nt) return "ntsync-user";
         if (forceFsync) return "fsync-user";
         if (!auto) return "esync-user";
         return fsync ? "fsync" : "esync";
+    }
+
+    /** Only report a backend confirmed by the guest, never infer one from kernel support. */
+    public static String reportedWineSync(String line) {
+        switch (line.trim()) {
+            case "fsync: up and running.": return "FSYNC";
+            case "esync: up and running.": return "ESYNC";
+            case "ntsync: up and running.": return "NTSYNC";
+            case "wineserver: using server-side synchronization.": return "Wineserver";
+            default: return null;
+        }
     }
 
     public static void applyWineYieldDefault(EnvVars envVars, String wineId, String executable, boolean strictEco) {

@@ -24,6 +24,7 @@ import com.zhao.pocketdeck.core.FileUtils;
 import com.zhao.pocketdeck.core.GPUInformation;
 import com.zhao.pocketdeck.core.KeyValueSet;
 import com.zhao.pocketdeck.core.ProcessHelper;
+import com.zhao.pocketdeck.core.PocketDeckPowerOptimizer;
 import com.zhao.pocketdeck.core.TarCompressorUtils;
 import com.zhao.pocketdeck.core.WineInfo;
 import com.zhao.pocketdeck.fexcore.FEXCoreManager;
@@ -48,6 +49,11 @@ import java.util.List;
 
 public class GuestProgramLauncherComponent extends EnvironmentComponent {
     private String guestExecutable;
+    private volatile String reportedSync;
+
+    public String getReportedSync() {
+        return reportedSync;
+    }
     private static int pid = -1;
     private String[] bindingPaths;
     private EnvVars envVars;
@@ -592,6 +598,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
             FileUtils.chmod(box64File, 0755);
         }
 
+        reportedSync = null;
         int launchedPid = ProcessHelper.exec(command, execEnvVars.toStringArray(), rootDir, (status) -> {
             synchronized (lock) {
                 pid = -1;
@@ -599,6 +606,13 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
 
             if (terminationCallback != null)
                 terminationCallback.call(status);
+        }, line -> {
+            if (reportedSync != null) return;
+            String backend = PocketDeckPowerOptimizer.reportedWineSync(line);
+            if (backend != null) {
+                reportedSync = backend;
+                Log.i("PocketDeckPower", "Wine sync reported: " + backend);
+            }
         });
         if (launchedPid > 0 && initialAffinityMask != 0) {
             ProcessHelper.setProcessAffinity(launchedPid, initialAffinityMask);

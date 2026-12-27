@@ -758,6 +758,7 @@ class HandheldHomeActivity : AppCompatActivity() {
                 putExtra("container_id", container.id)
                 putExtra("shortcut_path", shortcut.file.path)
                 putExtra("shortcut_name", shortcut.name)
+                putExtra("handheld_backdrop", entry.backdropPath)
                 putExtra("disableXinput", shortcut.getExtra("disableXinput", "0"))
                 putExtra("native_rendering", shortcut.rendererNative)
             }

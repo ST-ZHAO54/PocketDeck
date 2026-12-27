@@ -300,6 +300,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     private String screenEffectProfile;
 
     private GuestProgramLauncherComponent guestProgramLauncherComponent;
+    private volatile String launchSyncMode;
     private EnvVars overrideEnvVars;
 
     private void createNotifcationChannel() {
@@ -2903,10 +2904,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 envVars.put("WINE_CPU_TOPOLOGY", wineCpuTopologyValue);
             }
 
-            String wineSyncMode = shortcut != null
-                    ? shortcut.getExtra("wineSyncMode", container.getExtra("wineSyncMode", "auto"))
-                    : container.getExtra("wineSyncMode", "auto");
-            com.zhao.pocketdeck.core.PocketDeckPowerOptimizer.applyWineSyncNegotiation(envVars, wineSyncMode);
+            launchSyncMode = getSidebarWineSyncMode();
+            com.zhao.pocketdeck.core.PocketDeckPowerOptimizer.applyWineSyncNegotiation(envVars, launchSyncMode);
 
             int activeFpsLimit = 0;
             boolean activeThermal = false;
@@ -3638,7 +3637,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     }
 
     public float[] getSidebarHudSummary() {
-        return modernHud != null ? modernHud.getSessionSummary() : null;
+        return modernHud != null ? modernHud.getCurrentSummary() : null;
     }
 
     public int getSidebarCurrentFpsLimit() {
@@ -3669,6 +3668,15 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 ? shortcut.getExtra("wineSyncMode", container != null ? container.getExtra("wineSyncMode", "auto") : "auto")
                 : container != null ? container.getExtra("wineSyncMode", "auto") : "auto";
         return (raw == null || raw.isEmpty()) ? "auto" : raw;
+    }
+
+    public String getSidebarWineSyncStatus() {
+        if (launchSyncMode == null) return "启动中";
+        if (!launchSyncMode.equals(getSidebarWineSyncMode())) return "重启后生效";
+        String backend = guestProgramLauncherComponent.getReportedSync();
+        if (backend == null) return "后端未确认";
+        return "fsync".equals(launchSyncMode) && "ESYNC".equals(backend)
+                ? "已回退 ESYNC" : "运行中 · " + backend;
     }
 
     public void setSidebarWineSyncMode(String mode) {
