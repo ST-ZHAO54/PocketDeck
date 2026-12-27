@@ -2928,11 +2928,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
             ecoStrictClocks = "1".equals(strictRaw);
 
             boolean ecoMode = com.zhao.pocketdeck.core.PocketDeckPowerOptimizer.isEcoMode(activeFpsLimit, activeThermal);
-            if (!envVars.has("WINE_FAST_YIELD")) {
-                // Keep WINE_FAST_YIELD=1 by default so frame-time-locked games (e.g. PES replays)
-                // never drop into slow motion; only relax when strict eco clocks are requested.
-                envVars.put("WINE_FAST_YIELD", (ecoMode && ecoStrictClocks) ? "0" : "1");
-            }
+            com.zhao.pocketdeck.core.PocketDeckPowerOptimizer.applyWineYieldDefault(
+                    envVars, wineInfo != null ? wineInfo.identifier() : "", getExecutable(), ecoMode && ecoStrictClocks);
             // Note: Do NOT auto-inject DXVK_FRAME_RATE alongside PresentExtension's FPS limiter.
             // Double limiting causes frame-pacing drift and slow-motion replays on VSync-locked titles.
 
