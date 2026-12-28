@@ -4,6 +4,8 @@ import com.zhao.pocketdeck.R
 import com.zhao.pocketdeck.ui.uiStr
 import android.content.Intent
 import android.os.Bundle
+import androidx.activity.compose.setContent
+import com.zhao.pocketdeck.ui.container.ContainerEditorV2
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.Toast
@@ -84,6 +86,12 @@ import java.io.File
 import java.util.ArrayDeque
 
 class ContainersSettingsActivity : AppCompatActivity() {
+    companion object {
+        fun createIntent(context: android.content.Context) =
+            Intent(context, ContainersSettingsActivity::class.java).putExtra("create_container", true)
+    }
+
+    private val createOnly by lazy { intent.getBooleanExtra("create_container", false) }
     private lateinit var root: FrameLayout
     private val containersState = mutableStateOf<List<Container>>(emptyList())
     private val propertiesState = mutableStateOf<Container?>(null)
@@ -92,6 +100,14 @@ class ContainersSettingsActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         applyAppFullscreen(this)
+        if (createOnly) {
+            setContent {
+                WinZTheme {
+                    ContainerEditorV2(editId = null, onBack = { finish() }, onCreated = { finish() })
+                }
+            }
+            return
+        }
         root = FrameLayout(this).apply { id = View.generateViewId() }
         setContentView(root)
 
@@ -109,7 +125,7 @@ class ContainersSettingsActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         applyAppFullscreen(this)
-        refresh()
+        if (!createOnly) refresh()
     }
 
     private fun showHome() {

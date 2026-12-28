@@ -243,6 +243,7 @@ class HandheldHomeActivity : AppCompatActivity() {
             },
             onDeleteGame = { entry -> deleteGameShortcut(entry) },
             onLaunchContainerDesktop = { entry -> launchContainerDesktop(entry) },
+            onOpenContainerEditor = { startActivity(ContainersSettingsActivity.createIntent(this)) },
             onCreateContainer = { req -> createContainer(req) },
             onEditContainer = { entry ->
                 editingContainerState.value = entry

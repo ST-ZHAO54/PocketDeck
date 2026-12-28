@@ -131,7 +131,8 @@ fun HandheldContainersPage(
     onEdit: (HandheldContainerEntry) -> Unit,
     onDuplicate: (HandheldContainerEntry) -> Unit,
     onDelete: (HandheldContainerEntry) -> Unit,
-    onOpenCreateContainer: () -> Unit
+    onOpenCreateContainer: () -> Unit,
+    onQuickCreate: () -> Unit
 ) {
     var pendingDelete by remember { mutableStateOf<HandheldContainerEntry?>(null) }
 
@@ -152,14 +153,22 @@ fun HandheldContainersPage(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "共 ${containers.size} 个运行环境 · 支持一键启动桌面、复制或删除",
+                    text = "共 ${containers.size} 个运行环境 · 新建时可选版本并在线安装组件",
                     color = Color.White.copy(alpha = 0.68f),
                     style = MaterialTheme.typography.bodySmall
                 )
             }
             GlassActionChip(
-                text = "新建容器",
+                text = "快速创建",
                 icon = Icons.Outlined.Add,
+                accent = accent,
+                primary = false,
+                glassOpacity = glassOpacity,
+                onClick = onQuickCreate
+            )
+            GlassActionChip(
+                text = "新建容器",
+                icon = Icons.Outlined.Tune,
                 accent = accent,
                 primary = true,
                 glassOpacity = glassOpacity,

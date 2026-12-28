@@ -172,6 +172,7 @@ data class HandheldActions(
     val onDeleteGame: (HandheldGameEntry) -> Unit,
     // Containers page
     val onLaunchContainerDesktop: (HandheldContainerEntry) -> Unit,
+    val onOpenContainerEditor: () -> Unit,
     val onCreateContainer: (HandheldCreateContainerRequest) -> Unit,
     val onEditContainer: (HandheldContainerEntry) -> Unit,
     val onUpdateContainer: (Int, HandheldCreateContainerRequest) -> Unit,
@@ -333,7 +334,8 @@ fun HandheldHomeScreen(
                                 onEdit = actions.onEditContainer,
                                 onDuplicate = actions.onDuplicateContainer,
                                 onDelete = actions.onDeleteContainer,
-                                onOpenCreateContainer = { actions.onOpenOverlay(HandheldOverlay.CREATE_CONTAINER) }
+                                onOpenCreateContainer = actions.onOpenContainerEditor,
+                                onQuickCreate = { actions.onOpenOverlay(HandheldOverlay.CREATE_CONTAINER) }
                             )
                         }
                         HandheldPage.CONTROLS -> {

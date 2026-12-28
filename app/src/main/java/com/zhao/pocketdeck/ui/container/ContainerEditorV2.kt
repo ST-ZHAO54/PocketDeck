@@ -69,6 +69,7 @@ import com.zhao.pocketdeck.container.ContainerManager
 import com.zhao.pocketdeck.contents.ContentsManager
 import com.zhao.pocketdeck.core.OpenGLDriverDefaults
 import com.zhao.pocketdeck.core.DefaultVersion
+import com.zhao.pocketdeck.core.PocketDeckPowerOptimizer
 import com.zhao.pocketdeck.core.FileUtils
 import com.zhao.pocketdeck.core.GPUInformation
 import com.zhao.pocketdeck.core.ImageUtils
@@ -118,6 +119,7 @@ import com.zhao.pocketdeck.ui.settings.normalizeResolution
 import com.zhao.pocketdeck.ui.settings.readConfig
 import com.zhao.pocketdeck.ui.settings.writeConfig
 import com.zhao.pocketdeck.winhandler.WinHandler
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -144,6 +146,13 @@ private class ContainerEditorStateV2(
     } else DefaultVersion.WRAPPER
 
     var runtime by mutableStateOf(editing?.wineVersion.orEmpty())
+    var wineSyncMode by mutableStateOf(editing?.getExtra("wineSyncMode", "auto") ?: "auto")
+
+    fun selectRuntime(id: String) {
+        if (runtime != id) wineSyncMode = "auto"
+        runtime = id
+    }
+
     var name by mutableStateOf(editing?.name ?: "Container-${manager.nextContainerId}")
     var screen by mutableStateOf(editing?.screenSize ?: Container.DEFAULT_SCREEN_SIZE)
     var builtinDecoder by mutableStateOf(editing?.getBuiltinDecoder() ?: "gstreamer")
@@ -322,7 +331,7 @@ private class ContainerEditorStateV2(
     }
 
     fun fingerprint(): String = listOf(
-        name, screen, audio, audioOptions.toSortedMap(), builtinDecoder, softwareDecoding, hudMode, locale, soundFont,
+        name, screen, wineSyncMode, audio, audioOptions.toSortedMap(), builtinDecoder, softwareDecoding, hudMode, locale, soundFont,
         fullscreen, desktopTheme, desktopBackground, wallpaperStamp, mouseWarp, drives,
         displayServer, renderer, rendererPresentMode, rendererDriver, filterMode, surfaceFormat, trueDisplayX,
         displayXPerformanceMode, displayXPresentAtRefreshRate, displayXPresentMode, displayXDynamicRange,
@@ -397,50 +406,49 @@ internal fun ContainerEditorV2(editId: Int?, onBack: () -> Unit, onCreated: () -
         )
     }
 
-    fun installRuntime(type: String, version: String, done: (String) -> Unit) {
-        val key = "$type:$version"
-        if (key in installing) return
-        installing = installing + key
+    fun installComponent(key: String, label: String, install: suspend () -> String?, select: (String) -> Unit) {
+        if (creating) return
+        if (installing.isNotEmpty()) {
+            Toast.makeText(context, uiStr(R.string.ui_installing_component), Toast.LENGTH_SHORT).show()
+            return
+        }
+        installing = setOf(key)
         scope.launch {
-            val installed = installRuntimeComponent(context, type, version)
-            installing = installing - key
-            if (installed == null) Toast.makeText(context, uiStr(R.string.ui_unable_to_install_1_s, version), Toast.LENGTH_SHORT).show()
-            else {
-                done(installed)
+            val installed = try {
+                install()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.e("ContainerEditor", "Unable to install $key", e)
+                null
+            } finally {
+                installing = emptySet()
+            }
+            if (installed == null) {
+                Toast.makeText(context, uiStr(R.string.ui_unable_to_install_1_s, label), Toast.LENGTH_LONG).show()
+            } else {
+                select(installed)
                 revision++
             }
         }
     }
 
+    fun installRuntime(type: String, version: String, done: (String) -> Unit) {
+        installComponent("$type:$version", version, { installRuntimeComponent(context, type, version) }, done)
+    }
+
     fun installWine(option: WineRuntimeOption) {
-        val key = "wine:${option.id}"
-        if (key in installing) return
-        installing = installing + key
-        scope.launch {
-            val installedId = installWineRuntimeComponent(context, option)
-            installing = installing - key
-            if (installedId == null) Toast.makeText(context, uiStr(R.string.ui_unable_to_install_1_s, option.label), Toast.LENGTH_LONG).show()
-            else {
-                state.runtime = installedId
-                contents.syncContents()
-                revision++
-            }
+        installComponent("wine:${option.id}", option.label, { installWineRuntimeComponent(context, option) }) {
+            contents.syncContents()
+            state.selectRuntime(it)
         }
     }
 
     fun installDriver(option: DriverOption) {
         val key = "driver:${option.remoteUrl ?: option.id}"
-        if (key in installing) return
-        installing = installing + key
-        scope.launch {
-            val installed = installAdrenoDriver(context, option)
-            installing = installing - key
-            if (installed == null) Toast.makeText(context, uiStr(R.string.ui_unable_to_install_1_s, option.label), Toast.LENGTH_SHORT).show()
-            else {
-                state.driverVersion = installed
-                state.graphics("version", installed)
-                revision++
-            }
+        installComponent(key, option.label, { installAdrenoDriver(context, option) }) {
+            state.driverVersion = it
+            state.graphics("version", it)
         }
     }
 
@@ -460,6 +468,7 @@ internal fun ContainerEditorV2(editId: Int?, onBack: () -> Unit, onCreated: () -
         }
         container.setName(state.name.trim().ifBlank { container.name })
         container.setScreenSize(normalizeResolution(state.screen))
+        container.putExtra("wineSyncMode", state.wineSyncMode)
         container.setEnvVars(cleanContainerEnvironment(state.envVars))
         container.setDrives(state.drives)
         container.setCPUList(state.cpu64.indices.filter { state.cpu64[it] }.joinToString(","))
@@ -526,7 +535,7 @@ internal fun ContainerEditorV2(editId: Int?, onBack: () -> Unit, onCreated: () -
     }
 
     fun createContainer() {
-        if (creating || state.runtime.isBlank()) return
+        if (creating || installing.isNotEmpty() || state.runtime.isBlank()) return
         val wineInfo = WineInfo.fromIdentifier(context, contents, state.runtime)
         if (wineInfo.path.isNullOrBlank()) {
             Toast.makeText(context, uiStr(R.string.ui_selected_wine_proton_is_not_installed), Toast.LENGTH_LONG).show()
@@ -571,6 +580,7 @@ internal fun ContainerEditorV2(editId: Int?, onBack: () -> Unit, onCreated: () -
                 put("midiSoundFont", state.soundFont)
                 put("lc_all", state.locale)
                 put("extraData", JSONObject(state.audioOptions.toMap()).put("freedrenoVersion", state.freedrenoVersion)
+                    .put("wineSyncMode", state.wineSyncMode)
                     .put("builtinDecoder", state.builtinDecoder)
                     .put("softwareDecoding", if (state.softwareDecoding) "1" else "0")
                     .put("hudMode", state.hudMode.toString())
@@ -625,11 +635,15 @@ internal fun ContainerEditorV2(editId: Int?, onBack: () -> Unit, onCreated: () -
                 ) {
                     Button(
                         onClick = ::createContainer,
-                        enabled = state.runtime.isNotBlank() && !creating,
+                        enabled = state.runtime.isNotBlank() && installing.isEmpty() && !creating,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp).height(50.dp),
                         shape = RoundedCornerShape(12.dp)
                     ) {
-                        Text(if (creating) uiStr(R.string.ui_creating) else uiStr(R.string.ui_create_container), fontWeight = FontWeight.SemiBold)
+                        Text(when {
+                            creating -> uiStr(R.string.ui_creating)
+                            installing.isNotEmpty() -> uiStr(R.string.ui_installing_component)
+                            else -> uiStr(R.string.ui_create_container)
+                        }, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -763,7 +777,13 @@ private fun ContainerCategoryV2(
             SettingsCard {
                 SettingText(uiStr(R.string.name), s.name) { s.name = it }
                 SettingsDivider()
-                SettingWineRuntimeChoice(uiStr(R.string.ui_wine_proton), s.runtime, runtimes, installing, installWine) { s.runtime = it }
+                SettingWineRuntimeChoice(uiStr(R.string.ui_wine_proton), s.runtime, runtimes, installing, installWine) { s.selectRuntime(it) }
+                SettingsDivider()
+                val modes = PocketDeckPowerOptimizer.syncModes(s.runtime)
+                val labels = modes.map { PocketDeckPowerOptimizer.syncLabel(it) }
+                SettingChoice("Wine 同步后端", PocketDeckPowerOptimizer.syncLabel(s.wineSyncMode), labels) { label ->
+                    modes.getOrNull(labels.indexOf(label))?.let { s.wineSyncMode = it }
+                }
             }
             SettingsCard {
                 AudioDriverOptions(
