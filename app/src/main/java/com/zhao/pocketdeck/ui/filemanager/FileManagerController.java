@@ -611,12 +611,6 @@ public class FileManagerController {
             return "D:\\" + relativePath;
         }
 
-        String externalPath = normalizeFilePath(Environment.getExternalStorageDirectory().getAbsolutePath());
-        if (filePath.equals(externalPath) || filePath.startsWith(externalPath + File.separator)) {
-            String relativePath = filePath.substring(externalPath.length()).replace(File.separatorChar, '\\');
-            while (relativePath.startsWith("\\")) relativePath = relativePath.substring(1);
-            return "D:\\" + relativePath;
-        }
         return "Z:" + filePath.replace('/', '\\');
     }
 
@@ -648,13 +642,6 @@ public class FileManagerController {
             return relativePath.isEmpty() ? dBase : dBase + "/" + relativePath;
         }
 
-        String externalPath = normalizeFilePath(Environment.getExternalStorageDirectory().getAbsolutePath());
-        if (parentPath.equals(externalPath) || parentPath.startsWith(externalPath + File.separator)) {
-            String relativePath = parentPath.substring(externalPath.length()).replace(File.separatorChar, '/');
-            while (relativePath.startsWith("/")) relativePath = relativePath.substring(1);
-            String dBase = getContainerWineHome(container) + "/.wine/dosdevices/d:";
-            return relativePath.isEmpty() ? dBase : dBase + "/" + relativePath;
-        }
         return parentPath;
     }
 
@@ -678,14 +665,11 @@ public class FileManagerController {
             }
 
             File tempShortcut = new File(activity.getCacheDir(), "temp_run.desktop");
-            String winePrefix = getContainerWineHome(container) + "/.wine";
+            String winPath = toDesktopWindowsPath(file, container);
+            String desktopPath = toDesktopPath(file, container);
 
             try (PrintWriter writer = new PrintWriter(new FileWriter(tempShortcut))) {
-                writer.println("[Desktop Entry]");
-                writer.println("Name=" + file.getName());
-                writer.println("Exec=env WINEPREFIX=\"" + winePrefix + "\" wine \"" + file.getAbsolutePath() + "\"");
-                writer.println("Type=Application");
-                writer.println("container_id:" + container.id);
+                writeDesktopEntry(writer, file.getName(), winPath, desktopPath, null, container);
             }
 
             Intent intent = new Intent();
@@ -707,19 +691,14 @@ public class FileManagerController {
             }
 
             String displayName = getSmartDisplayName(file);
-            String unixPath = file.getAbsolutePath();
-            String winePrefix = getContainerWineHome(container) + "/.wine";
+            String winPath = toDesktopWindowsPath(file, container);
+            String desktopPath = toDesktopPath(file, container);
             File shortcutsDir = container.getDesktopDir();
             if (!shortcutsDir.exists()) shortcutsDir.mkdirs();
             File desktopFile = new File(shortcutsDir, displayName + ".desktop");
 
             try (PrintWriter writer = new PrintWriter(new FileWriter(desktopFile))) {
-                writer.println("[Desktop Entry]");
-                writer.println("Name=" + displayName);
-                writer.println("Exec=env WINEPREFIX=\"" + winePrefix + "\" wine \"" + unixPath + "\"");
-                writer.println("Type=Application");
-                writer.println("Icon=" + displayName);
-                writer.println("container_id:" + container.id);
+                writeDesktopEntry(writer, displayName, winPath, desktopPath, displayName, container);
             }
             WinToast.show(activity, UiStrings.get(R.string.ui_game_added_to_library), Toast.LENGTH_SHORT);
 
