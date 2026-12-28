@@ -555,6 +555,35 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
                 + " (from " + com.zhao.pocketdeck.core.ControllerIdentity.source(container, shortcut) + ")"
                 + ", DirectInput vibration " + (com.zhao.pocketdeck.core.DInputVibration.effective(container, shortcut) ? "on" : "off"));
 
+        File ntsyncDiagSrc = new File(nativeLibDir, "libntsyncdiag.so");
+        File ntsyncDiagDest = new File(imageFs.getLibDir(), "libntsyncdiag.so");
+        if (envVars != null && "1".equals(envVars.get("WINENTSYNC")) && ntsyncDiagSrc.exists()) {
+            try {
+                boolean needsCopy = !ntsyncDiagDest.exists()
+                        || ntsyncDiagDest.length() != ntsyncDiagSrc.length()
+                        || ntsyncDiagDest.lastModified() != ntsyncDiagSrc.lastModified();
+                if (needsCopy) {
+                    FileUtils.copy(ntsyncDiagSrc, ntsyncDiagDest);
+                    ntsyncDiagDest.setLastModified(ntsyncDiagSrc.lastModified());
+                }
+                File diagDir = new File(context.getFilesDir(), "ntsync_diag");
+                if (diagDir.exists()) {
+                    File[] oldFiles = diagDir.listFiles();
+                    if (oldFiles != null) {
+                        for (File f : oldFiles) f.delete();
+                    }
+                } else {
+                    diagDir.mkdirs();
+                }
+                if (!ld_preload.isEmpty()) ld_preload += ":";
+                ld_preload += ntsyncDiagDest.getAbsolutePath();
+                execEnvVars.put("POCKETDECK_NTSYNC_DIAG_DIR", diagDir.getAbsolutePath());
+                Log.i("GuestLauncher", "NTSYNC diag enabled: " + diagDir.getAbsolutePath());
+            } catch (Exception e) {
+                Log.w("GuestLauncher", "Failed to prepare libntsyncdiag.so", e);
+            }
+        }
+
         Log.d("GuestLauncher", "Final LD_PRELOAD: " + ld_preload);
         execEnvVars.put("LD_PRELOAD", ld_preload);
 

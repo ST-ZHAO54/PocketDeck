@@ -478,6 +478,31 @@ public final class PocketDeckQuickPanel {
         syncCard.addView(makeText("切换后请重启游戏。", 10, COLOR_TEXT_DIM, false));
         col.addView(syncCard, rowParams(0, 0, 0, dp(7)));
 
+        if (statusText.contains("NTSYNC")) {
+            LinearLayout diagCard = makeGlassCard();
+            LinearLayout diagTop = makeHeaderRow("NTSYNC 诊断统计");
+            TextView btnRefresh = makeFocusableChip("刷新", false, 10);
+            TextView btnCopy = makeFocusableChip("复制诊断", true, 10);
+            TextView diagText = makeText(readNtSyncDiagSummary(), 9, COLOR_TEXT_DIM, false);
+            diagText.setTypeface(android.graphics.Typeface.MONOSPACE);
+            btnRefresh.setOnClickListener(v -> diagText.setText(readNtSyncDiagSummary()));
+            btnCopy.setOnClickListener(v -> {
+                String data = readNtSyncDiagSummary();
+                android.content.ClipboardManager cm = (android.content.ClipboardManager) activity.getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+                if (cm != null) {
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("ntsync_diag", data));
+                    Toast.makeText(activity, "已复制 NTSYNC 诊断数据", Toast.LENGTH_SHORT).show();
+                }
+            });
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            rlp.rightMargin = dp(5);
+            diagTop.addView(btnRefresh, rlp);
+            diagTop.addView(btnCopy);
+            diagCard.addView(diagTop);
+            diagCard.addView(diagText, rowParams(0, dp(4), 0, 0));
+            col.addView(diagCard, rowParams(0, 0, 0, dp(7)));
+        }
+
         dynamicRefreshBadge = addToggleRow(col, "动态刷新率匹配", "锁 30/45/60 FPS 时自动匹配 60/90Hz 降功耗", () -> {
             host.onQuickSetDynamicRefreshEnabled(!host.isQuickDynamicRefreshEnabled());
             refreshState();
@@ -1073,6 +1098,31 @@ public final class PocketDeckQuickPanel {
                 }
             }
         }
+    }
+
+    private String readNtSyncDiagSummary() {
+        java.io.File dir = new java.io.File(activity.getFilesDir(), "ntsync_diag");
+        java.io.File[] files = dir.listFiles((d, name) -> name.endsWith(".txt"));
+        if (files == null || files.length == 0) {
+            return "暂无数据（仅在 NTSYNC 启动后每秒写入）";
+        }
+        java.util.Arrays.sort(files, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+        StringBuilder sb = new StringBuilder();
+        sb.append("sync=").append(host.getQuickSyncStatusLabel())
+                .append(" wine=").append(host.getQuickWineVersion()).append('\n');
+        int shown = 0;
+        for (java.io.File f : files) {
+            if (shown >= 5) break;
+            try (java.io.BufferedReader br = new java.io.BufferedReader(new java.io.FileReader(f))) {
+                String line = br.readLine();
+                if (line != null && !line.isEmpty()) {
+                    sb.append(line).append('\n');
+                    shown++;
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        return sb.toString().trim();
     }
 
     private static final class SimpleSeekListener implements SeekBar.OnSeekBarChangeListener {

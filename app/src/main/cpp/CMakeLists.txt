@@ -330,3 +330,6 @@ add_library(steam_optional SHARED steam_optional.c)
 target_link_options(steam_optional PRIVATE "-Wl,--no-as-needed")
 target_link_libraries(steam_optional ludashisteam)
 add_dependencies(steam_optional ludashisteam_rust_build)
+
+add_library(ntsyncdiag SHARED ntsync_diag.c)
+target_link_libraries(ntsyncdiag dl)
