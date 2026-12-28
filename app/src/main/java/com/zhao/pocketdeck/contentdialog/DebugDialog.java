@@ -64,19 +64,22 @@ public class DebugDialog extends ContentDialog implements Callback<String> {
             writer = new BufferedWriter(new FileWriter(logView.getLogFile(context)));
         }
         catch (IOException e) {
-            throw new RuntimeException(e);
+            android.util.Log.e("DebugDialog", "Unable to open log file", e);
+            writer = null;
         }
     }
 
     @Override
     public void call(final String line) {
         if (!getPaused()) new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> composeState.append(line));
+        if (writer == null) return;
         try {
             writer.write(line + "\n");
             writer.flush();
         }
         catch (IOException e) {
-            throw new RuntimeException(e);
+            android.util.Log.e("DebugDialog", "Unable to write log line", e);
+            writer = null;
         }
     }
     

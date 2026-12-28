@@ -186,7 +186,15 @@ public class LogView extends View {
     }
 
     public static void setFilename(String file) {
-        fileName = file.substring(0, file.lastIndexOf("."));
+        if (file == null || file.trim().isEmpty()) {
+            fileName = "winlator";
+            return;
+        }
+        String base = file.trim();
+        int slash = Math.max(base.lastIndexOf('/'), base.lastIndexOf('\\'));
+        if (slash >= 0 && slash + 1 < base.length()) base = base.substring(slash + 1);
+        int dot = base.lastIndexOf('.');
+        fileName = dot > 0 ? base.substring(0, dot) : base;
     }
 
     public static File getLogFile(Context context) {
@@ -217,7 +225,9 @@ public class LogView extends View {
             logsDir.mkdirs();
 
         String baseName = fileName != null && !fileName.isEmpty() ? fileName : "winlator";
-        String logFile = baseName.replaceAll("\\s", "_").toLowerCase()
+        String safeBase = baseName.replaceAll("[^a-zA-Z0-9._-]+", "_").toLowerCase();
+        if (safeBase.isEmpty()) safeBase = "winlator";
+        String logFile = safeBase
                 + suffix + "_" + DateFormat.format("yyyy-MM-dd_HH-mm-ss", new Date()) + ".txt";
         return new File(logsDir, logFile);
     }
