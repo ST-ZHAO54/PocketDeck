@@ -25,6 +25,7 @@ import com.zhao.pocketdeck.core.GPUInformation;
 import com.zhao.pocketdeck.core.KeyValueSet;
 import com.zhao.pocketdeck.core.ProcessHelper;
 import com.zhao.pocketdeck.core.PocketDeckPowerOptimizer;
+import com.zhao.pocketdeck.core.NtSyncZeroWait;
 import com.zhao.pocketdeck.core.TarCompressorUtils;
 import com.zhao.pocketdeck.core.WineInfo;
 import com.zhao.pocketdeck.fexcore.FEXCoreManager;
@@ -50,6 +51,9 @@ import java.util.List;
 public class GuestProgramLauncherComponent extends EnvironmentComponent {
     private String guestExecutable;
     private volatile String reportedSync;
+    private volatile String zeroWaitStatus = "";
+
+    public String getZeroWaitStatus() { return zeroWaitStatus; }
 
     public String getReportedSync() {
         return reportedSync;
@@ -409,6 +413,20 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
 
         String winePath = imageFs.getWinePath() + "/bin";
 
+        zeroWaitStatus = "";
+        if (shortcut != null && container != null && wineInfo != null && NtSyncZeroWait.VERSION.equals(wineInfo.identifier())
+                && "1".equals(shortcut.getExtra(NtSyncZeroWait.KEY))
+                && "ntsync".equals(shortcut.getExtra("wineSyncMode", container.getExtra("wineSyncMode", "auto")))
+                && envVars != null && "1".equals(envVars.get("WINENTSYNC"))
+                && envVars.get("GUEST_PROGRAM_LAUNCHER_COMMAND").isEmpty()) {
+            try {
+                winePath = NtSyncZeroWait.prepare(Paths.get(imageFs.getWinePath()), context.getFilesDir().toPath());
+                zeroWaitStatus = " · 零等待版";
+            } catch (IOException | RuntimeException e) {
+                zeroWaitStatus = " · 修复未加载，使用原版";
+                Log.w("GuestLauncher", "Zero-wait overlay unavailable", e);
+            }
+        }
         Log.d("GuestProgramLauncherComponent", "WinePath is " + winePath);
 
         execEnvVars.put("PATH", winePath + ":" +

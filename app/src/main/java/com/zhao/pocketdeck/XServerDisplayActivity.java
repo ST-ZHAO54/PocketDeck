@@ -2933,7 +2933,12 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
             boolean ecoMode = com.zhao.pocketdeck.core.PocketDeckPowerOptimizer.isEcoMode(activeFpsLimit, activeThermal);
             com.zhao.pocketdeck.core.PocketDeckPowerOptimizer.applyWineYieldDefault(
-                    envVars, wineInfo != null ? wineInfo.identifier() : "", getExecutable(), ecoMode && ecoStrictClocks);
+                    envVars, wineInfo != null ? wineInfo.identifier() : "", getExecutable(), ecoMode && ecoStrictClocks,
+                    shortcut != null ? shortcut.name : null,
+                    "1".equals(envVars.get("WINENTSYNC")) ? gameExeFolders() : java.util.Collections.emptyList(),
+                    shortcut != null ? shortcut.getExtra("ntSyncYield", "auto") : "auto");
+            Log.i("PocketDeckPower", "Wine launch WINENTSYNC=" + envVars.get("WINENTSYNC")
+                    + " WINE_FAST_YIELD=" + envVars.get("WINE_FAST_YIELD"));
             // Note: Do NOT auto-inject DXVK_FRAME_RATE alongside PresentExtension's FPS limiter.
             // Double limiting causes frame-pacing drift and slow-motion replays on VSync-locked titles.
 
@@ -3682,6 +3687,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         if (backend == null) return "后端未确认";
         if ("NTSYNC".equals(backend) && com.zhao.pocketdeck.core.PocketDeckPowerOptimizer.GAMENATIVE_ID.equals(container.getWineVersion()))
             return "运行中 · 内核 NTSYNC";
+        if ("NTSYNC".equals(backend)) return "运行中 · NTSYNC" + guestProgramLauncherComponent.getZeroWaitStatus();
         return "fsync".equals(launchSyncMode) && "ESYNC".equals(backend)
                 ? "已回退 ESYNC" : "运行中 · " + backend;
     }

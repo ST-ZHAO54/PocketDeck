@@ -361,7 +361,7 @@ fun HandheldRuntimeSetupOverlay(
 }
 
 @Composable
-private fun OptionChipGroup(
+internal fun OptionChipGroup(
     label: String,
     options: List<String>,
     selected: String,

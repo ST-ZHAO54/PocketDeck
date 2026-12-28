@@ -34,6 +34,43 @@ public class WineYieldTest {
         assertYield("0", "WINENTSYNC=0", PROTON, "other.exe", true);
     }
 
+    @Test public void launcherDetectionNeedsGameEvidence() throws Exception {
+        java.io.File dir = java.nio.file.Files.createTempDirectory("launcher").toFile();
+        java.io.File exe = new java.io.File(dir, "PES2017.exe");
+        try {
+            assertLauncher("1", "Other", dir, "ntsync", "auto", "");
+            assertLauncher("0", "PES 2017", dir, "ntsync", "auto", "");
+            assertLauncher("1", "PES 2017", dir, "ntsync", "auto", "WINE_FAST_YIELD=1");
+            exe.createNewFile();
+            assertLauncher("0", "launcher1", dir, "ntsync", "auto", "");
+            assertLauncher("1", "launcher1", dir, "esync", "auto", "");
+        } finally {
+            exe.delete();
+            dir.delete();
+        }
+    }
+
+    @Test public void manualYieldOnlyOverridesNtSyncOnOriginalProton() {
+        assertLauncher("0", "Unknown", null, "ntsync", "0", "WINE_FAST_YIELD=1");
+        assertLauncher("1", "PES2017", null, "ntsync", "1", "WINE_FAST_YIELD=0");
+        assertLauncher("1", "PES2017", null, "esync", "0", "WINE_FAST_YIELD=1");
+        EnvVars env = new EnvVars("WINENTSYNC=1");
+        PocketDeckPowerOptimizer.applyWineYieldDefault(env, PocketDeckPowerOptimizer.GAMENATIVE_ID,
+                "launcher1.exe", false, "PES2017", java.util.Collections.emptyList(), "0");
+        assertEquals("1", env.get("WINE_FAST_YIELD"));
+    }
+
+    private void assertLauncher(String expected, String title, java.io.File dir, String mode,
+                                String yieldMode, String settings) {
+        EnvVars env = new EnvVars(settings);
+        PocketDeckPowerOptimizer.configureWineSync(env, mode, true, PROTON);
+        PocketDeckPowerOptimizer.applyWineYieldDefault(env, PROTON, "Launcher1.EXE -start", false,
+                title, dir == null ? java.util.Collections.emptyList() : java.util.Collections.singletonList(dir), yieldMode);
+        assertEquals(expected, env.get("WINE_FAST_YIELD"));
+        assertEquals("ntsync".equals(mode) ? "1" : "0", env.get("WINENTSYNC"));
+        assertEquals("esync".equals(mode) ? "1" : "0", env.get("WINEESYNC"));
+    }
+
     private void assertYield(String expected, String settings, String wine, String exe, boolean strictEco) {
         EnvVars env = new EnvVars(settings);
         PocketDeckPowerOptimizer.applyWineYieldDefault(env, wine, exe, strictEco);

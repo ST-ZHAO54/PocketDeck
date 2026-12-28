@@ -1,5 +1,6 @@
 package com.zhao.pocketdeck.ui.handheld
 
+import com.zhao.pocketdeck.core.NtSyncZeroWait
 import com.zhao.pocketdeck.core.PocketDeckPowerOptimizer
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -152,6 +153,13 @@ fun HandheldGameDetailSheet(
     }
     var wineSyncMode by remember(game.shortcutPath) {
         mutableStateOf(shortcut?.getExtra("wineSyncMode", shortcut.container?.getExtra("wineSyncMode", "auto") ?: "auto") ?: "auto")
+    }
+
+    var zeroWait by remember(game.shortcutPath) {
+        mutableStateOf(shortcut?.getExtra(NtSyncZeroWait.KEY) == "1")
+    }
+    var ntSyncYield by remember(game.shortcutPath) {
+        mutableStateOf(shortcut?.getExtra("ntSyncYield", "auto") ?: "auto")
     }
 
     // Save history & location state
@@ -873,6 +881,32 @@ fun HandheldGameDetailSheet(
                                             )
                                         }
                                     }
+                                }
+                                if (!gameNative && wineSyncMode == "ntsync" && game.wineVersion.startsWith("proton-11.")) {
+                                    if (game.wineVersion == NtSyncZeroWait.VERSION) {
+                                        SheetToggleRow(
+                                            title = "NTSYNC 零等待修复（实验）",
+                                            subtitle = "仅此游戏使用修复副本，关闭恢复原版。完全退出并重启游戏后生效。",
+                                            checked = zeroWait,
+                                            accent = accent,
+                                            onCheckedChange = {
+                                                zeroWait = it
+                                                shortcut.putExtra(NtSyncZeroWait.KEY, if (it) "1" else "0")
+                                                shortcut.saveData()
+                                                onGameSettingsChanged()
+                                            }
+                                        )
+                                    }
+                                    OptionChipGroup("NTSYNC 线程让出（实验）", listOf("auto", "0", "1"),
+                                        ntSyncYield, accent, false,
+                                        { when (it) { "0" -> "标准"; "1" -> "快速"; else -> "自动" } }) {
+                                        ntSyncYield = it
+                                        shortcut.putExtra("ntSyncYield", it)
+                                        shortcut.saveData()
+                                        onGameSettingsChanged()
+                                    }
+                                    Text("回放变慢时可试「标准」。手动选择会覆盖 WINE_FAST_YIELD，重启游戏后生效。",
+                                        color = Color.White.copy(alpha = 0.62f), style = MaterialTheme.typography.labelSmall)
                                 }
                                 Text(
                                     text = if (gameNative) "自动优先使用内核 NTSYNC，不可用时使用用户态。重启游戏后生效。" else "自动模式优先使用 FSYNC，不支持时尝试 ESYNC。NTSYNC 需手动开启。重启游戏后生效。",

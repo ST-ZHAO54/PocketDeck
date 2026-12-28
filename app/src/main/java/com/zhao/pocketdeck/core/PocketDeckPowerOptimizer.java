@@ -106,11 +106,36 @@ public final class PocketDeckPowerOptimizer {
         }
     }
 
+    static boolean isPes2017Launch(String executable, String title, List<File> folders) {
+        String exe = executable.trim().split(" +", 2)[0];
+        if ("PES2017.exe".equalsIgnoreCase(exe)) return true;
+        if (!"launcher1.exe".equalsIgnoreCase(exe) && !"launcher1".equalsIgnoreCase(exe)) return false;
+        if (title != null && title.matches("(?i).*(?<![a-z0-9])(?:pes|pro evolution soccer)[ _-]*2017(?![0-9]).*"))
+            return true;
+        for (File folder : folders) {
+            if (new File(folder, "PES2017.exe").isFile() || new File(folder, "pes2017.exe").isFile())
+                return true;
+        }
+        return false;
+    }
+
     public static void applyWineYieldDefault(EnvVars envVars, String wineId, String executable, boolean strictEco) {
+        applyWineYieldDefault(envVars, wineId, executable, strictEco, null, java.util.Collections.emptyList(), "auto");
+    }
+
+    public static void applyWineYieldDefault(EnvVars envVars, String wineId, String executable, boolean strictEco,
+                                             String title, List<File> folders, String ntYield) {
+        boolean proton11 = wineId.startsWith("proton-11.");
+        boolean nt = "1".equals(envVars.get("WINENTSYNC"));
+        if (nt && proton11 && !GAMENATIVE_ID.equals(wineId) && ("0".equals(ntYield) || "1".equals(ntYield))) {
+            envVars.put("WINE_FAST_YIELD", ntYield);
+            return;
+        }
         if (envVars.has("WINE_FAST_YIELD")) return;
 
-        // Proton 11's fast NtYieldExecution uses usleep(0) regardless of the sync backend.
-        boolean standardYield = "PES2017.exe".equalsIgnoreCase(executable) && wineId.startsWith("proton-11.");
+        // The launcher and its child inherit this setting before Wine starts.
+        boolean standardYield = proton11 && ("PES2017.exe".equalsIgnoreCase(executable)
+                || (nt && !GAMENATIVE_ID.equals(wineId) && isPes2017Launch(executable, title, folders)));
         envVars.put("WINE_FAST_YIELD", strictEco || standardYield ? "0" : "1");
     }
 
