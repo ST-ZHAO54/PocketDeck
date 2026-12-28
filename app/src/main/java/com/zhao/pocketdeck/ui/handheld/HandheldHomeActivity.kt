@@ -1,6 +1,10 @@
 package com.zhao.pocketdeck.ui.handheld
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
+import android.graphics.ImageDecoder
+import com.zhao.pocketdeck.ui.filemanager.FileManagerController
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.SharedPreferences
@@ -19,12 +23,14 @@ import android.os.StatFs
 import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
+import android.provider.Settings
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -102,7 +108,7 @@ class HandheldHomeActivity : AppCompatActivity() {
     private val editingContainerState = mutableStateOf<HandheldContainerEntry?>(null)
     private val creatingContainerState = mutableStateOf(false)
     private val pendingExePathState = mutableStateOf("")
-    private var pendingCoverTarget: HandheldGameEntry? = null
+    private var pendingCoverPath: String? = null
     private val runtimeNeedsInstallState = mutableStateOf(false)
     private val runtimeInstallingState = mutableStateOf(false)
     private val runtimeProgressState = mutableIntStateOf(0)
@@ -128,9 +134,9 @@ class HandheldHomeActivity : AppCompatActivity() {
 
     private val pickExeLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
-            val winePath = uriToWinePath(uri)
-            if (winePath.isNotEmpty()) {
-                pendingExePathState.value = winePath
+            val filePath = uriToFilePath(uri)
+            if (filePath.isNotEmpty()) {
+                pendingExePathState.value = filePath
             } else {
                 Toast.makeText(this, "无法解析该文件路径，请手动输入 D:/... 格式", Toast.LENGTH_LONG).show()
             }
@@ -138,11 +144,22 @@ class HandheldHomeActivity : AppCompatActivity() {
     }
 
     private val pickCoverLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-        val target = pendingCoverTarget
-        pendingCoverTarget = null
-        if (uri != null && target != null) {
-            saveCustomCover(target, uri)
-        }
+        val path = pendingCoverPath
+        pendingCoverPath = null
+        if (uri != null && path != null) saveCustomCover(path, uri)
+    }
+
+    private val storageSettings = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        onStorageResult()
+    }
+
+    private val legacyStorage = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        onStorageResult()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("pendingCoverPath", pendingCoverPath)
+        super.onSaveInstanceState(outState)
     }
 
     private val shortcutsByPath = HashMap<String, Shortcut>()
@@ -161,6 +178,7 @@ class HandheldHomeActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingCoverPath = savedInstanceState?.getString("pendingCoverPath")
         prefs = PreferenceManager.getDefaultSharedPreferences(this)
         loadPrefs()
 
@@ -205,8 +223,8 @@ class HandheldHomeActivity : AppCompatActivity() {
             onAddGame = { req -> addGameShortcut(req) },
             onPickExeFile = { runCatching { pickExeLauncher.launch(arrayOf("*/*")) } },
             onChangeCover = { entry ->
-                pendingCoverTarget = entry
-                runCatching { pickCoverLauncher.launch("image/*") }
+                pendingCoverPath = entry.shortcutPath
+                if (hasStorageAccess()) openCoverPicker() else requestStorageAccess()
             },
             onAutoFetchCover = { entry -> syncSingleCover(entry, force = true) },
             onSyncAllCovers = { syncAllMissingCovers(manual = true) },
@@ -311,6 +329,55 @@ class HandheldHomeActivity : AppCompatActivity() {
         loadContainers()
         loadProfiles()
         loadStorageAndDrivers()
+        if (savedInstanceState == null && !hasStorageAccess()) requestStorageAccess()
+    }
+
+    private val legacyPermissions = arrayOf(
+        Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE
+    )
+
+    private fun hasStorageAccess(): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Environment.isExternalStorageManager()
+        else legacyPermissions.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+
+    private fun openCoverPicker() {
+        runCatching { pickCoverLauncher.launch("image/*") }.onFailure {
+            pendingCoverPath = null
+            Toast.makeText(this, "无法打开图片选择器", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun onStorageResult() {
+        if (hasStorageAccess()) {
+            loadGames()
+            if (pendingCoverPath != null) openCoverPicker()
+        } else {
+            pendingCoverPath = null
+            Toast.makeText(this, "未授予存储权限，游戏文件和封面可能无法访问", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun requestStorageAccess() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            legacyStorage.launch(legacyPermissions)
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle(UiStrings.get(R.string.ui_all_files_access_required))
+            .setMessage("PocketDeck 需要访问共享存储中的游戏文件和封面。请在系统设置中允许访问所有文件。")
+            .setPositiveButton(UiStrings.get(R.string.ui_okay)) { _, _ ->
+                val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION)
+                    .setData(Uri.parse("package:$packageName"))
+                runCatching { storageSettings.launch(intent) }
+                    .recoverCatching { storageSettings.launch(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) }
+                    .onFailure {
+                        pendingCoverPath = null
+                        Toast.makeText(this, "请在系统设置中手动开启所有文件访问权限", Toast.LENGTH_LONG).show()
+                    }
+            }
+            .setNegativeButton(UiStrings.get(R.string.cancel)) { _, _ -> pendingCoverPath = null }
+            .setOnCancelListener { pendingCoverPath = null }
+            .show()
     }
 
     private fun loadPrefs() {
@@ -793,7 +860,7 @@ class HandheldHomeActivity : AppCompatActivity() {
         loadGames()
     }
 
-    private fun uriToWinePath(uri: Uri): String {
+    private fun uriToFilePath(uri: Uri): String {
         val docId = runCatching {
             android.provider.DocumentsContract.getDocumentId(uri)
         }.getOrNull() ?: return ""
@@ -801,15 +868,13 @@ class HandheldHomeActivity : AppCompatActivity() {
         if (parts.size != 2) return ""
         val vol = parts[0]
         val rel = parts[1].replace('\\', '/')
-        if (vol.equals("primary", ignoreCase = true)) {
-            val prefix = "Download/"
-            return if (rel.startsWith(prefix, ignoreCase = true)) {
-                "D:/" + rel.substring(prefix.length)
-            } else {
-                "Z:/storage/emulated/0/" + rel
-            }
+        return when {
+            vol.equals("primary", true) -> File(Environment.getExternalStorageDirectory(), rel).absolutePath
+            vol == "raw" && rel.startsWith("/") -> rel
+            uri.authority == "com.android.externalstorage.documents" && vol.matches(Regex("[a-zA-Z0-9-]+")) ->
+                File("/storage/$vol", rel).absolutePath
+            else -> ""
         }
-        return if (rel.startsWith("/")) "Z:$rel" else ""
     }
 
     private fun addGameShortcut(req: HandheldAddGameRequest) {
@@ -829,7 +894,10 @@ class HandheldHomeActivity : AppCompatActivity() {
                     idx++
                 }
                 val exeName = req.exePath.substringAfterLast('/').substringAfterLast('\\')
-                val escapedPath = StringUtils.escapeDOSPath(req.exePath)
+                val windowsPath = if (req.exePath.startsWith('/')) {
+                    FileManagerController.toDesktopWindowsPath(File(req.exePath), container)
+                } else req.exePath.replace('/', '\\')
+                val escapedPath = StringUtils.escapeFileDOSPath(windowsPath)
                 val useDisplayX = if (req.renderer == "displayx") "1" else "0"
                 val rendererNative = if (req.renderer == "egl") "1" else "0"
                 val content = buildString {
@@ -857,18 +925,33 @@ class HandheldHomeActivity : AppCompatActivity() {
         }
     }
 
-    private fun saveCustomCover(entry: HandheldGameEntry, uri: Uri) {
+    private fun saveCustomCover(shortcutPath: String, uri: Uri) {
         val appContext = applicationContext
         LOADER.execute {
             try {
-                val input = appContext.contentResolver.openInputStream(uri) ?: return@execute
-                val bmp = input.use { BitmapFactory.decodeStream(it) } ?: return@execute
+                val source = ImageDecoder.createSource(appContext.contentResolver, uri)
+                val bmp = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                    decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                    val longest = maxOf(info.size.width, info.size.height)
+                    if (longest > 2048) decoder.setTargetSampleSize(1 + (longest - 1) / 2048)
+                }
                 val coversDir = File(Environment.getExternalStorageDirectory(), "Winlator/covers")
-                if (!coversDir.exists()) coversDir.mkdirs()
-                val baseName = FileUtils.getBasename(entry.shortcutPath)
+                val baseName = FileUtils.getBasename(shortcutPath)
                 val outFile = File(coversDir, "$baseName.png")
-                FileOutputStream(outFile).use { fos ->
-                    bmp.compress(Bitmap.CompressFormat.PNG, 92, fos)
+                try {
+                    check(coversDir.isDirectory || coversDir.mkdirs()) { "无法创建封面目录" }
+                    val temp = File.createTempFile("cover-", ".png", coversDir)
+                    try {
+                        FileOutputStream(temp).use { fos ->
+                            check(bmp.compress(Bitmap.CompressFormat.PNG, 100, fos)) { "图片编码失败" }
+                            fos.fd.sync()
+                        }
+                        check(temp.renameTo(outFile)) { "无法替换封面，请检查存储权限" }
+                    } finally {
+                        temp.delete()
+                    }
+                } finally {
+                    bmp.recycle()
                 }
                 val staleBanner = File(Environment.getExternalStorageDirectory(), "Winlator/banners/$baseName.png")
                 if (staleBanner.isFile) staleBanner.delete()
@@ -879,7 +962,8 @@ class HandheldHomeActivity : AppCompatActivity() {
                 }
             } catch (e: Exception) {
                 mainHandler.post {
-                    Toast.makeText(this, "更换封面失败: ${e.message}", Toast.LENGTH_LONG).show()
+                    val reason = if (e is ImageDecoder.DecodeException) "无法解码图片，请尝试其他图片" else e.message ?: "无法读取或保存图片"
+                    Toast.makeText(this, "更换封面失败: $reason", Toast.LENGTH_LONG).show()
                 }
             }
         }

@@ -307,7 +307,7 @@ public class FileManagerController {
         }
     }
 
-    private String normalizeFilePath(String path) {
+    private static String normalizeFilePath(String path) {
         if (path == null) return "";
         try {
             return new File(path).getCanonicalPath();
@@ -581,7 +581,7 @@ public class FileManagerController {
                 : "/home/" + ImageFs.USER;
     }
 
-    private String toDesktopWindowsPath(File file, Container container) {
+    public static String toDesktopWindowsPath(File file, Container container) {
         String filePath = normalizeFilePath(file.getAbsolutePath());
         File driveC = new File(container.getRootDir(), ".wine/drive_c");
         String driveCPath = normalizeFilePath(driveC.getAbsolutePath());
@@ -601,14 +601,6 @@ public class FileManagerController {
                 while (relativePath.startsWith("\\")) relativePath = relativePath.substring(1);
                 return driveLetter.toUpperCase(Locale.ENGLISH) + ":\\" + relativePath;
             }
-        }
-
-        File downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
-        String downloadsPath = normalizeFilePath(downloadsDir.getAbsolutePath());
-        if (filePath.equals(downloadsPath) || filePath.startsWith(downloadsPath + File.separator)) {
-            String relativePath = filePath.substring(downloadsPath.length()).replace(File.separatorChar, '\\');
-            while (relativePath.startsWith("\\")) relativePath = relativePath.substring(1);
-            return "D:\\" + relativePath;
         }
 
         return "Z:" + filePath.replace('/', '\\');
@@ -631,15 +623,6 @@ public class FileManagerController {
                         driveLetter.toLowerCase(Locale.ENGLISH) + ":";
                 return relativePath.isEmpty() ? basePath : basePath + "/" + relativePath;
             }
-        }
-
-        File downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
-        String downloadsPath = normalizeFilePath(downloadsDir.getAbsolutePath());
-        if (parentPath.equals(downloadsPath) || parentPath.startsWith(downloadsPath + File.separator)) {
-            String relativePath = parentPath.substring(downloadsPath.length()).replace(File.separatorChar, '/');
-            while (relativePath.startsWith("/")) relativePath = relativePath.substring(1);
-            String dBase = getContainerWineHome(container) + "/.wine/dosdevices/d:";
-            return relativePath.isEmpty() ? dBase : dBase + "/" + relativePath;
         }
 
         return parentPath;
